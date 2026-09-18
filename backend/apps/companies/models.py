@@ -1,0 +1,51 @@
+"""
+Minimal tenant model.
+
+Munshi serves one embroidery business today, but every record that belongs
+to "the business" (starting with Party) is scoped by ``company`` so the data
+model is safe to extend to multiple tenants later without a schema rewrite.
+A user's company is set on the ``User`` model (see apps.users.models); it is
+never read from client-supplied input.
+
+The profile fields below (``gstin``, ``address``, ``state``, ``invoice_prefix``)
+exist so the Sales Invoice PDF/print template and invoice numbering have a
+real place to read from instead of hard-coding values. This is deliberately
+*not* a full "Settings" module — just enough company profile data for
+invoicing. See docs/SALES_INVOICE_MODULE.md.
+"""
+
+from django.db import models
+
+from apps.common.models import TimeStampedModel
+
+
+class Company(TimeStampedModel):
+    name = models.CharField(max_length=255, unique=True)
+
+    # Used on the invoice PDF/print header. All optional — a business
+    # without a GSTIN yet (e.g. below the registration threshold) can still
+    # invoice; the field is simply omitted from the printout when blank.
+    gstin = models.CharField("GSTIN", max_length=15, blank=True)
+    address = models.TextField(blank=True)
+    # Free-text state name. Used only as a *hint* for choosing a sales
+    # invoice's tax mode in the UI — the invoice always stores its own
+    # explicit tax_mode, so this is never load-bearing for the actual GST
+    # calculation (see apps.sales.services.suggest_tax_mode).
+    state = models.CharField(max_length=100, blank=True)
+
+    # Configurable invoice number prefix (e.g. "INV-"). See
+    # apps.sales.services.generate_invoice_number.
+    invoice_prefix = models.CharField(max_length=10, default="INV-")
+
+    # Configurable Payment In number prefix (e.g. "PIN-"). See
+    # apps.payments.services.generate_payment_number.
+    payment_in_prefix = models.CharField(max_length=10, default="PIN-")
+
+    class Meta:
+        db_table = "companies"
+        verbose_name = "company"
+        verbose_name_plural = "companies"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name

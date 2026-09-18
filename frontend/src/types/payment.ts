@@ -1,0 +1,105 @@
+/** Mirrors apps.payments.models.PaymentIn.Status. */
+export type PaymentInStatus = "DRAFT" | "RECEIVED" | "CANCELLED";
+
+/** Mirrors apps.payments.models.PaymentIn.PaymentMode. */
+export type PaymentMode = "CASH" | "BANK" | "UPI" | "CHEQUE" | "OTHER";
+
+/** Row shape returned by GET /api/payments/in/ (PaymentInListSerializer). */
+export interface PaymentInListItem {
+  id: number;
+  payment_number: string;
+  payment_date: string;
+  party: number;
+  party_name: string;
+  amount: string;
+  allocated_amount: string;
+  unallocated_amount: string;
+  payment_mode: PaymentMode;
+  reference_number: string;
+  status: PaymentInStatus;
+}
+
+/** One allocation row, as returned within the payment detail (PaymentInAllocationSerializer). */
+export interface PaymentAllocationRow {
+  id: number;
+  invoice: {
+    id: number;
+    invoice_number: string;
+    invoice_date: string;
+    due_date: string;
+    grand_total: string;
+  };
+  amount: string;
+}
+
+/** Party summary embedded in the payment detail response (PaymentPartySerializer). */
+export interface PaymentParty {
+  id: number;
+  name: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  billing_address: string;
+}
+
+/** Full shape returned by GET /api/payments/in/{id}/ (PaymentInDetailSerializer). */
+export interface PaymentIn {
+  id: number;
+  payment_number: string;
+  party: PaymentParty;
+  payment_date: string;
+  amount: string;
+  payment_mode: PaymentMode;
+  reference_number: string;
+  notes: string;
+  status: PaymentInStatus;
+  allocated_amount: string;
+  unallocated_amount: string;
+  allocations: PaymentAllocationRow[];
+  created_by_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One allocation's input for create/update (AllocationInputSerializer). */
+export interface PaymentAllocationPayload {
+  invoice: number;
+  amount: number;
+}
+
+/** Payload accepted by POST/PUT/PATCH /api/payments/in/ (PaymentInCreateUpdateSerializer). */
+export interface PaymentInPayload {
+  party: number;
+  payment_date: string;
+  amount: number;
+  payment_mode: PaymentMode;
+  reference_number: string;
+  notes: string;
+  allocations: PaymentAllocationPayload[];
+}
+
+export interface PaymentInListParams {
+  search?: string;
+  status?: PaymentInStatus;
+  payment_mode?: PaymentMode;
+  party?: number;
+  date_from?: string;
+  date_to?: string;
+  ordering?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentInStatus, string> = {
+  DRAFT: "Draft",
+  RECEIVED: "Received",
+  CANCELLED: "Cancelled",
+};
+
+export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  CASH: "Cash",
+  BANK: "Bank",
+  UPI: "UPI",
+  CHEQUE: "Cheque",
+  OTHER: "Other",
+};

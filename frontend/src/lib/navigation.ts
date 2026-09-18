@@ -1,0 +1,70 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  BadgeIndianRupee,
+  BookText,
+  FileText,
+  LayoutDashboard,
+  Package,
+  Receipt,
+  Settings,
+  ShoppingCart,
+  Users,
+  Warehouse,
+  Wallet,
+} from "lucide-react";
+
+export interface NavItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+}
+
+export interface NavSection {
+  /** Omit for a section that renders as a single top-level link (e.g. Dashboard). */
+  label?: string;
+  items: NavItem[];
+}
+
+/**
+ * Sidebar navigation. These are placeholders for future modules — the
+ * routes already exist and render a "coming soon" page (see src/pages).
+ */
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    items: [{ label: "Dashboard", to: "/dashboard", icon: LayoutDashboard }],
+  },
+  {
+    label: "Masters",
+    items: [
+      { label: "Parties", to: "/parties", icon: Users },
+      { label: "Items", to: "/items", icon: Package },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [{ label: "Invoices", to: "/sales/invoices", icon: FileText }],
+  },
+  {
+    label: "Purchase",
+    items: [{ label: "Bills", to: "/purchases/bills", icon: ShoppingCart }],
+  },
+  {
+    label: "Payments",
+    items: [
+      { label: "Payment In", to: "/payments/in", icon: Wallet },
+      { label: "Payment Out", to: "/payments/out", icon: BadgeIndianRupee },
+    ],
+  },
+  {
+    items: [{ label: "Expenses", to: "/expenses", icon: Receipt }],
+  },
+  {
+    items: [{ label: "Inventory", to: "/inventory", icon: Warehouse }],
+  },
+  {
+    items: [{ label: "Reports", to: "/reports", icon: BookText }],
+  },
+  {
+    items: [{ label: "Settings", to: "/settings", icon: Settings }],
+  },
+];
