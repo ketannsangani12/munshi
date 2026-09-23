@@ -24,6 +24,8 @@ from rest_framework import serializers
 
 from apps.items.models import Item
 from apps.parties.models import Party
+from apps.settings.models import PaymentTerm
+from apps.settings.services import resolve_payment_term
 
 from . import services
 from .models import SalesInvoice, SalesInvoiceItem
@@ -38,6 +40,23 @@ class InvoicePartySerializer(serializers.ModelSerializer):
         model = Party
         fields = ["id", "name", "phone", "gstin", "billing_address"]
         read_only_fields = fields
+
+
+class InvoicePaymentHistorySerializer(serializers.Serializer):
+    """
+    One row of an invoice's payment history — a receipt of money actually
+    applied to it via ``apps.payments.models.PaymentInAllocation``. Built
+    from an allocation row (not a ``PaymentIn`` directly), so ``amount`` is
+    this specific allocation's share, not the whole payment.
+    """
+
+    payment_id = serializers.IntegerField(source="payment.id")
+    payment_number = serializers.CharField(source="payment.payment_number")
+    payment_date = serializers.DateField(source="payment.payment_date")
+    payment_mode = serializers.CharField(source="payment.payment_mode")
+    reference_number = serializers.CharField(source="payment.reference_number")
+    payment_status = serializers.CharField(source="payment.status")
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2)
 
 
 # ---------------------------------------------------------------------------
@@ -117,6 +136,7 @@ class SalesInvoiceListSerializer(serializers.ModelSerializer):
             "invoice_number",
             "invoice_date",
             "due_date",
+            "payment_term_name",
             "party",
             "party_name",
             "grand_total",
@@ -166,6 +186,7 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
     balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     status = serializers.SerializerMethodField()
     created_by_name = serializers.CharField(source="created_by.name", read_only=True, default="")
+    payment_history = serializers.SerializerMethodField()
 
     class Meta:
         model = SalesInvoice
@@ -175,6 +196,9 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
             "party",
             "invoice_date",
             "due_date",
+            "payment_term",
+            "payment_term_name",
+            "payment_term_days",
             "tax_mode",
             "discount_type",
             "discount_value",
@@ -192,6 +216,7 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
             "notes",
             "terms_and_conditions",
             "items",
+            "payment_history",
             "created_by_name",
             "created_at",
             "updated_at",
@@ -200,6 +225,29 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
 
     def get_status(self, invoice: SalesInvoice) -> str:
         return services.display_status(invoice)
+
+    def get_payment_history(self, invoice: SalesInvoice) -> list[dict]:
+        """
+        Every RECEIVED or CANCELLED payment ever allocated to this invoice
+        (most recent first) — draft allocations are excluded since nothing
+        has actually happened for them yet (see
+        ``apps.payments.services.receive_payment_in``: a draft's
+        allocations don't count toward ``paid_amount`` until received, so
+        they aren't "history").
+        """
+        # Local import: apps.payments depends on apps.sales (it FKs
+        # SalesInvoice), so importing it at module level here — the
+        # reverse direction — would be a circular import at Django's
+        # app-loading time (same pattern as
+        # apps.sales.services.recalculate_paid_amount).
+        from apps.payments.models import PaymentIn
+
+        allocations = (
+            invoice.payment_allocations.exclude(payment__status=PaymentIn.Status.DRAFT)
+            .select_related("payment")
+            .order_by("-payment__payment_date", "-id")
+        )
+        return InvoicePaymentHistorySerializer(allocations, many=True).data
 
 
 class SalesInvoiceCreateUpdateSerializer(serializers.ModelSerializer):
@@ -211,13 +259,16 @@ class SalesInvoiceCreateUpdateSerializer(serializers.ModelSerializer):
     """
 
     items = SalesInvoiceItemInputSerializer(many=True)
+    payment_term = serializers.PrimaryKeyRelatedField(
+        queryset=PaymentTerm.objects.none(), required=False, allow_null=True
+    )
 
     class Meta:
         model = SalesInvoice
         fields = [
             "party",
             "invoice_date",
-            "due_date",
+            "payment_term",
             "tax_mode",
             "discount_type",
             "discount_value",
@@ -239,18 +290,20 @@ class SalesInvoiceCreateUpdateSerializer(serializers.ModelSerializer):
             self.fields["items"].child.fields["item"].queryset = Item.objects.filter(
                 company=company, is_active=True
             )
+            term_queryset = PaymentTerm.objects.filter(company=company, is_active=True)
+            # An invoice already pointing at a term that's since been
+            # deactivated must still be able to re-save without that
+            # now-inactive term failing validation here.
+            if self.instance is not None and self.instance.payment_term_id:
+                term_queryset = term_queryset | PaymentTerm.objects.filter(
+                    pk=self.instance.payment_term_id, company=company
+                )
+            self.fields["payment_term"].queryset = term_queryset
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if self.instance is not None and "items" not in self.initial_data:
             raise serializers.ValidationError(
                 {"items": ["This field is required when updating an invoice."]}
-            )
-
-        invoice_date = attrs.get("invoice_date", getattr(self.instance, "invoice_date", None))
-        due_date = attrs.get("due_date", getattr(self.instance, "due_date", None))
-        if invoice_date and due_date and due_date < invoice_date:
-            raise serializers.ValidationError(
-                {"due_date": ["Due date cannot be before the invoice date."]}
             )
         return attrs
 
@@ -278,16 +331,25 @@ class SalesInvoiceCreateUpdateSerializer(serializers.ModelSerializer):
     def create(self, validated_data: dict[str, Any]) -> SalesInvoice:
 
         items_data = validated_data.pop("items")
+        # Explicit client override (may be an id or an explicit null); absent
+        # entirely if the client didn't send the field at all. Either way, no
+        # explicit choice means "resolve the party/company default" — never
+        # left unset. See apps.sales.services.stamp_payment_term.
+        explicit_term = validated_data.pop("payment_term", None)
         request = self.context["request"]
         company = request.user.company
 
         with transaction.atomic():
-            invoice = SalesInvoice.objects.create(
+            invoice = SalesInvoice(
                 company=company,
                 invoice_number=services.generate_invoice_number(company),
                 created_by=request.user,
                 **validated_data,
             )
+            term = explicit_term or resolve_payment_term(company, invoice.party)
+            services.stamp_payment_term(invoice, term)
+            invoice.save()
+
             lines = self._build_lines(items_data)
             try:
                 services.apply_calculated_items(invoice, lines)
@@ -298,10 +360,30 @@ class SalesInvoiceCreateUpdateSerializer(serializers.ModelSerializer):
     def update(self, instance: SalesInvoice, validated_data: dict[str, Any]) -> SalesInvoice:
 
         items_data = validated_data.pop("items")
+        term_explicit = "payment_term" in validated_data
+        explicit_term = validated_data.pop("payment_term", None)
+        party_changed = "party" in validated_data and validated_data["party"] != instance.party
 
         with transaction.atomic():
             for attr, value in validated_data.items():
                 setattr(instance, attr, value)
+
+            if term_explicit:
+                # An explicit null means "re-resolve", same as create() —
+                # not "clear the term", since an invoice always needs one
+                # (or the None-term/due-on-invoice-date fallback).
+                term = explicit_term or resolve_payment_term(instance.company, instance.party)
+            elif party_changed:
+                # Party changed but the term wasn't explicitly touched —
+                # resolve fresh for the new party, same rule create() uses.
+                term = resolve_payment_term(instance.company, instance.party)
+            else:
+                # Neither party nor payment_term explicitly changed (e.g.
+                # only invoice_date changed) — keep the same term, just
+                # recompute due_date from it via stamp_payment_term below.
+                term = instance.payment_term
+            services.stamp_payment_term(instance, term)
+
             lines = self._build_lines(items_data)
             try:
                 services.apply_calculated_items(instance, lines)

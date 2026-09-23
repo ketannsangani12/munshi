@@ -1,14 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Ban,
-  CheckCircle2,
-  Copy,
-  Download,
-  Pencil,
-  Printer,
-  Trash2,
-} from "lucide-react";
+import { Ban, CheckCircle2, Copy, Download, Pencil, Printer, Trash2 } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
@@ -26,6 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { PaymentModeBadge } from "@/features/payments/PaymentModeBadge";
+import { PaymentStatusBadge } from "@/features/payments/PaymentStatusBadge";
 import { InvoiceStatusBadge } from "@/features/sales/InvoiceStatusBadge";
 import { toApiError } from "@/services/apiClient";
 import {
@@ -207,7 +201,10 @@ export default function SalesInvoiceDetailPage() {
           </Button>
           {isDraft && (
             <>
-              <Button variant="outline" onClick={() => navigate(`/sales/invoices/${invoice.id}/edit`)}>
+              <Button
+                variant="outline"
+                onClick={() => navigate(`/sales/invoices/${invoice.id}/edit`)}
+              >
                 <Pencil className="size-4" />
                 Edit
               </Button>
@@ -238,6 +235,7 @@ export default function SalesInvoiceDetailPage() {
           <InfoField label="Customer" value={invoice.party.name} />
           <InfoField label="Customer GSTIN" value={invoice.party.gstin} />
           <InfoField label="Invoice Date" value={formatDateOnly(invoice.invoice_date)} />
+          <InfoField label="Payment Terms" value={invoice.payment_term_name} />
           <InfoField label="Due Date" value={formatDateOnly(invoice.due_date)} />
           <InfoField
             label="Tax Mode"
@@ -287,7 +285,9 @@ export default function SalesInvoiceDetailPage() {
                     </TableCell>
                     <TableCell>{formatCurrency(line.rate)}</TableCell>
                     <TableCell>
-                      {Number(line.discount_amount) > 0 ? formatCurrency(line.discount_amount) : "—"}
+                      {Number(line.discount_amount) > 0
+                        ? formatCurrency(line.discount_amount)
+                        : "—"}
                     </TableCell>
                     <TableCell>{Number(line.gst_rate)}%</TableCell>
                     <TableCell className="text-right font-medium">
@@ -339,7 +339,7 @@ export default function SalesInvoiceDetailPage() {
                 <span>{formatCurrency(invoice.igst_amount)}</span>
               </div>
             )}
-            <div className="border-t pt-1.5 flex items-center justify-between text-base font-semibold">
+            <div className="flex items-center justify-between border-t pt-1.5 text-base font-semibold">
               <span>Grand Total</span>
               <span>{formatCurrency(invoice.grand_total)}</span>
             </div>
@@ -354,6 +354,56 @@ export default function SalesInvoiceDetailPage() {
               <span>{formatCurrency(invoice.balance_amount)}</span>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Payment History</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {invoice.payment_history.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No payments received against this invoice yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <Table className="min-w-[720px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Payment No</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Mode</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invoice.payment_history.map((entry) => (
+                    <TableRow
+                      key={entry.payment_id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/payments/in/${entry.payment_id}`)}
+                    >
+                      <TableCell className="font-medium">{entry.payment_number}</TableCell>
+                      <TableCell>{formatDateOnly(entry.payment_date)}</TableCell>
+                      <TableCell>
+                        <PaymentModeBadge mode={entry.payment_mode} />
+                      </TableCell>
+                      <TableCell>{entry.reference_number || "—"}</TableCell>
+                      <TableCell>
+                        <PaymentStatusBadge status={entry.payment_status} />
+                      </TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatCurrency(entry.amount)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 

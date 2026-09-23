@@ -55,6 +55,12 @@ apps/
 │   ├── services.py       Token issuing/blacklisting logic, kept out of views
 │   ├── views.py          Thin DRF views delegating to services/serializers
 │   └── urls.py           /api/auth/{login,refresh,logout,me}/
+├── settings/    Company-level configuration not owned by one business domain —
+│   │            see docs/PAYMENT_TERMS.md. Loads early (right after apps.users,
+│   │            before parties/items/sales) so those apps can import it normally.
+│   ├── models.py      PaymentTerm
+│   ├── services.py    resolve_payment_term, calculate_due_date, default seeding, set-default
+│   └── ...
 ├── parties/     Customers/suppliers. The first real, company-scoped module —
 │   │            see docs/DEVELOPMENT_PLAN.md and its own tests for the shape
 │   │            every future module (§2.3) should follow.
@@ -66,6 +72,14 @@ apps/
 │   ├── services.py    calculate_invoice_totals, invoice numbering, status/finalize/cancel/duplicate,
 │   │                  recalculate_paid_amount (the one place Payment In feeds back into an invoice)
 │   ├── pdf.py         Real PDF generation (ReportLab), reads Company for the letterhead
+│   └── ...
+├── purchases/   Purchase bills — see docs/PURCHASE_BILL_MODULE.md. Mirrors apps.sales
+│   │            field-for-field; genuinely reuses apps.sales.services.calculate_invoice_totals
+│   │            and apps.sales.pdf's formatting helpers rather than duplicating them.
+│   ├── models.py      PurchaseBill, PurchaseBillItem (historical snapshot — §2.7)
+│   ├── services.py    calculate_bill_totals (wraps apps.sales' calculation engine), bill
+│   │                  numbering, status/finalize/cancel/duplicate
+│   ├── pdf.py         Real PDF generation (ReportLab), reuses apps.sales.pdf's style constants
 │   └── ...
 └── payments/    Payment In — see docs/PAYMENT_IN_MODULE.md.
     ├── models.py      PaymentIn, PaymentInAllocation (many-to-many join to SalesInvoice)
@@ -156,8 +170,9 @@ whatever comes next) follows identically:
 - Serializers never expose `company` as a writable field. It's injected server-side in
   `perform_create`/`serializer.save(company=...)`.
 - New-company initialization: if a module needs default data seeded per company (the Items
-  module's default categories/units are the first example), connect a `post_save` signal on
-  `Company` from that module's `AppConfig.ready()` (see `apps.items.signals`), and also ship an
+  module's default categories/units, and `apps.settings`'s default payment terms, are the two
+  examples so far), connect a `post_save` signal on `Company` from that module's
+  `AppConfig.ready()` (see `apps.items.signals` / `apps.settings.signals`), and also ship an
   idempotent management command so existing companies that predate the feature can be backfilled.
 
 ### 2.7 Historical-snapshot discipline (Sales Invoices now; Purchase Bills later)
@@ -185,7 +200,7 @@ snapshots from.
 | `routes/`            | `AppRoutes.tsx` (the route tree), `ProtectedRoute`/`PublicRoute` guards.                                                                                                                                                                                                                                |
 | `services/`          | All HTTP calls. `apiClient.ts` is the single Axios instance (auth headers, refresh, error normalization); one `<module>Service.ts` per API resource. **Components never call Axios directly.**                                                                                                          |
 | `lib/`               | App-wide singletons/config: `cn()` class helper, the TanStack Query client, sidebar navigation config.                                                                                                                                                                                                  |
-| `types/`             | Shared TypeScript types mirroring backend serializers (`api.ts`, `auth.ts`, `party.ts`, `item.ts`, ...).                                                                                                                                                                                                |
+| `types/`             | Shared TypeScript types mirroring backend serializers (`api.ts`, `auth.ts`, `party.ts`, `item.ts`, `paymentTerm.ts`, ...).                                                                                                                                                                                                |
 | `utils/`             | Small stateless helpers: `env.ts` (typed env access), `tokenStorage.ts`.                                                                                                                                                                                                                                |
 | `hooks/`             | Reusable React hooks not tied to one feature (e.g. `useIsMobile`).                                                                                                                                                                                                                                      |
 
@@ -242,14 +257,19 @@ hook to guard the route tree — no component needs to know about tokens or loca
 ## 5. What's deliberately not built yet
 
 Parties (customers/suppliers), Items (products/services/materials, with categories and units),
-Sales Invoices (with GST calculation, PDF/print, and simple status tracking), and Payment In
-(invoice allocation, advance payments, PDF receipts) are built. Still deliberately absent:
-Purchase Bills, Payment Out, Expenses, Credit/Debit Notes, real Inventory (stock movements/
-ledger), a Party receivable ledger, double-entry accounting, and fine-grained permissions beyond
-the `role` field placeholder. Building these prematurely would mean guessing at requirements the
-schema doesn't need yet — the modules that exist establish the pattern (see §2.3/§2.6); follow it
-rather than inventing a new one. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the intended
-order, [ITEMS_MODULE.md](ITEMS_MODULE.md) for Items,
-[SALES_INVOICE_MODULE.md](SALES_INVOICE_MODULE.md) for Sales Invoices, and
+Payment Terms (reusable due-date rules, shared by Parties, Sales Invoices and Purchase Bills),
+Sales Invoices (with GST calculation, PDF/print, and simple status tracking), Purchase Bills
+(the mirror image of Sales Invoices — see docs/PURCHASE_BILL_MODULE.md for exactly how it reuses
+vs. duplicates that module), and Payment In (invoice allocation, advance payments, PDF receipts)
+are built. Still deliberately absent: Payment Out, Expenses, Credit/Debit Notes, real Inventory
+(stock movements/ledger), a Party receivable/payable ledger, double-entry accounting, and
+fine-grained permissions beyond the `role` field placeholder. Building these prematurely would
+mean guessing at requirements the schema doesn't need yet — the modules that exist establish the
+pattern (see §2.3/§2.6); follow it rather than inventing a new one. See
+[DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the intended order,
+[ITEMS_MODULE.md](ITEMS_MODULE.md) for Items, [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for Payment
+Terms, [SALES_INVOICE_MODULE.md](SALES_INVOICE_MODULE.md) for Sales Invoices,
+[PURCHASE_BILL_MODULE.md](PURCHASE_BILL_MODULE.md) for Purchase Bills (including its own §7 for
+the exact integration point a future Payment Out module should hook into), and
 [PAYMENT_IN_MODULE.md](PAYMENT_IN_MODULE.md) for Payment In specifically (including its own §22
 for the exact integration points a future Party ledger and Cash/Bank Book should hook into).

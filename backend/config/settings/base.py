@@ -61,9 +61,11 @@ LOCAL_APPS = [
     "apps.common",
     "apps.companies",
     "apps.users",
+    "apps.settings",
     "apps.parties",
     "apps.items",
     "apps.sales",
+    "apps.purchases",
     "apps.payments",
 ]
 

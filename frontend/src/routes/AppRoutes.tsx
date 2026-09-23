@@ -20,6 +20,11 @@ import PaymentInNewPage from "@/pages/PaymentInNewPage";
 import PaymentInPage from "@/pages/PaymentInPage";
 import PaymentInPrintPage from "@/pages/PaymentInPrintPage";
 import PaymentOutPage from "@/pages/PaymentOutPage";
+import PaymentTermsSettingsPage from "@/pages/PaymentTermsSettingsPage";
+import PurchaseBillDetailPage from "@/pages/PurchaseBillDetailPage";
+import PurchaseBillEditPage from "@/pages/PurchaseBillEditPage";
+import PurchaseBillNewPage from "@/pages/PurchaseBillNewPage";
+import PurchaseBillPrintPage from "@/pages/PurchaseBillPrintPage";
 import PurchaseBillsPage from "@/pages/PurchaseBillsPage";
 import ReportsPage from "@/pages/ReportsPage";
 import SalesInvoiceDetailPage from "@/pages/SalesInvoiceDetailPage";
@@ -63,6 +68,9 @@ export function AppRoutes() {
           <Route path="/sales/invoices/:id" element={<SalesInvoiceDetailPage />} />
           <Route path="/sales/invoices/:id/edit" element={<SalesInvoiceEditPage />} />
           <Route path="/purchases/bills" element={<PurchaseBillsPage />} />
+          <Route path="/purchases/bills/new" element={<PurchaseBillNewPage />} />
+          <Route path="/purchases/bills/:id" element={<PurchaseBillDetailPage />} />
+          <Route path="/purchases/bills/:id/edit" element={<PurchaseBillEditPage />} />
           <Route path="/payments/in" element={<PaymentInPage />} />
           <Route path="/payments/in/new" element={<PaymentInNewPage />} />
           <Route path="/payments/in/:id" element={<PaymentInDetailPage />} />
@@ -72,10 +80,12 @@ export function AppRoutes() {
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/payment-terms" element={<PaymentTermsSettingsPage />} />
         </Route>
 
         {/* Chrome-free print views — deliberately outside AppLayout (no sidebar/header). */}
         <Route path="/sales/invoices/:id/print" element={<SalesInvoicePrintPage />} />
+        <Route path="/purchases/bills/:id/print" element={<PurchaseBillPrintPage />} />
         <Route path="/payments/in/:id/print" element={<PaymentInPrintPage />} />
       </Route>
 

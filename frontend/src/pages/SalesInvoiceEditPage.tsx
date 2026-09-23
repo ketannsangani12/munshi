@@ -16,6 +16,7 @@ function invoiceToFormValues(invoice: SalesInvoice): InvoiceFormValues {
     party: invoice.party.id,
     invoice_date: invoice.invoice_date,
     due_date: invoice.due_date,
+    payment_term: invoice.payment_term ?? 0,
     tax_mode: invoice.tax_mode,
     discount_type: invoice.discount_type,
     discount_value: Number(invoice.discount_value),
@@ -97,7 +98,11 @@ export default function SalesInvoiceEditPage() {
         title="Edit Sales Invoice"
         description={`Update draft invoice ${invoice.invoice_number}.`}
       />
-      <InvoiceForm defaultValues={invoiceToFormValues(invoice)} onSubmit={handleSubmit} allowFinalize />
+      <InvoiceForm
+        defaultValues={invoiceToFormValues(invoice)}
+        onSubmit={handleSubmit}
+        allowFinalize
+      />
     </div>
   );
 }

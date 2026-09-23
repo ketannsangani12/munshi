@@ -16,8 +16,12 @@ India (or blank, which defaults to India — see the model).
 """
 
 import re
+from typing import Any
 
 from rest_framework import serializers
+
+from apps.settings.models import PaymentTerm
+from apps.settings.services import resolve_payment_term
 
 from .models import Party
 
@@ -47,7 +51,7 @@ WRITABLE_FIELDS = [
     "opening_balance",
     "opening_balance_type",
     "credit_limit",
-    "payment_terms_days",
+    "payment_term",
     "notes",
     "is_active",
 ]
@@ -75,15 +79,47 @@ class PartyListSerializer(serializers.ModelSerializer):
 class PartyDetailSerializer(serializers.ModelSerializer):
     """Full representation for the party detail page."""
 
+    # Read-only, derived via the same resolution used everywhere else
+    # (apps.settings.services.resolve_payment_term) so the detail page can
+    # clearly show "Payment Terms: 60 Days" vs. "Payment Terms: Company
+    # Default (30 Days)" without re-deriving the fallback logic itself.
+    payment_term_name = serializers.SerializerMethodField()
+    payment_term_days = serializers.SerializerMethodField()
+    uses_company_default = serializers.SerializerMethodField()
+    # The id of the PaymentTerm that would actually apply to a new invoice
+    # for this party right now — lets a caller (e.g. the Sales Invoice
+    # form) preselect the right dropdown option without re-implementing
+    # resolve_payment_term's fallback logic itself.
+    resolved_payment_term_id = serializers.SerializerMethodField()
+
     class Meta:
         model = Party
         fields = [
             "id",
             *WRITABLE_FIELDS,
+            "payment_term_name",
+            "payment_term_days",
+            "uses_company_default",
+            "resolved_payment_term_id",
             "created_at",
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def get_payment_term_name(self, obj: Party) -> str | None:
+        term = resolve_payment_term(obj.company, obj)
+        return term.name if term else None
+
+    def get_payment_term_days(self, obj: Party) -> int | None:
+        term = resolve_payment_term(obj.company, obj)
+        return term.days if term else None
+
+    def get_uses_company_default(self, obj: Party) -> bool:
+        return obj.payment_term_id is None
+
+    def get_resolved_payment_term_id(self, obj: Party) -> int | None:
+        term = resolve_payment_term(obj.company, obj)
+        return term.id if term else None
 
 
 class PartyCreateUpdateSerializer(serializers.ModelSerializer):
@@ -94,9 +130,28 @@ class PartyCreateUpdateSerializer(serializers.ModelSerializer):
     back (including ``id``/timestamps) without duplicating the field list.
     """
 
+    payment_term = serializers.PrimaryKeyRelatedField(
+        queryset=PaymentTerm.objects.none(), required=False, allow_null=True
+    )
+
     class Meta:
         model = Party
         fields = WRITABLE_FIELDS
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        company = getattr(getattr(request, "user", None), "company", None)
+        if company is not None:
+            queryset = PaymentTerm.objects.filter(company=company, is_active=True)
+            # A party already pointing at a term that's since been
+            # deactivated must still be able to re-save its OTHER fields
+            # without that now-inactive term failing validation here.
+            if self.instance is not None and self.instance.payment_term_id:
+                queryset = queryset | PaymentTerm.objects.filter(
+                    pk=self.instance.payment_term_id, company=company
+                )
+            self.fields["payment_term"].queryset = queryset
 
     def validate_name(self, value: str) -> str:
         value = value.strip()

@@ -33,7 +33,15 @@ export interface Party extends PartyListItem {
   shipping_country: string;
   pan: string;
   credit_limit: string;
-  payment_terms_days: number;
+  /** This party's own payment term override, or null to use the company default. */
+  payment_term: number | null;
+  /** Resolved (party override, else company default) — see apps.settings.services.resolve_payment_term. */
+  payment_term_name: string | null;
+  payment_term_days: number | null;
+  /** True when payment_term is null, i.e. this party is following whatever the company default is. */
+  uses_company_default: boolean;
+  /** The id of the PaymentTerm that would apply to a new invoice for this party right now. */
+  resolved_payment_term_id: number | null;
   notes: string;
   created_at: string;
   updated_at: string;
@@ -62,7 +70,8 @@ export interface PartyPayload {
   opening_balance: number;
   opening_balance_type: OpeningBalanceType;
   credit_limit: number;
-  payment_terms_days: number;
+  /** null = use the company default payment term (never silently copies its days). */
+  payment_term: number | null;
   notes: string;
   is_active: boolean;
 }

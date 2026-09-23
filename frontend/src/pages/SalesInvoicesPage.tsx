@@ -39,8 +39,9 @@ import {
   InvoiceFilters,
   type InvoiceFiltersValue,
 } from "@/features/sales/InvoiceFilters";
-import { InvoiceStatusBadge } from "@/features/sales/InvoiceStatusBadge";
+import { INVOICE_ROW_TINT_BY_STATUS, InvoiceStatusBadge } from "@/features/sales/InvoiceStatusBadge";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { cn } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import {
   cancelInvoice,
@@ -207,7 +208,7 @@ export default function SalesInvoicesPage() {
                 {data?.results.map((invoice) => (
                   <TableRow
                     key={invoice.id}
-                    className="cursor-pointer"
+                    className={cn("cursor-pointer", INVOICE_ROW_TINT_BY_STATUS[invoice.status])}
                     onClick={() => navigate(`/sales/invoices/${invoice.id}`)}
                   >
                     <TableCell className="font-medium">{invoice.invoice_number}</TableCell>

@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from apps.companies.models import Company
 from apps.parties.models import Party
+from apps.settings.models import PaymentTerm
 from apps.users.models import User
 
 
@@ -43,6 +44,14 @@ class PartyApiTestCase(APITestCase):
             party_type=Party.PartyType.SUPPLIER,
         )
 
+        # Company.save() seeds the standard 1/30/60/90-day terms (30 = default)
+        # for every new company — see apps.settings.signals.
+        self.default_term = PaymentTerm.objects.get(company=self.company, is_default=True)
+        self.sixty_day_term = PaymentTerm.objects.get(company=self.company, days=60)
+        self.other_company_term = PaymentTerm.objects.get(
+            company=self.other_company, is_default=True
+        )
+
         self.client.force_authenticate(user=self.user)
 
     def list_url(self) -> str:
@@ -64,7 +73,6 @@ class PartyApiTestCase(APITestCase):
             "opening_balance": "30000.00",
             "opening_balance_type": Party.OpeningBalanceType.PAYABLE,
             "credit_limit": "10000.00",
-            "payment_terms_days": 30,
             "is_active": True,
         }
         payload.update(overrides)
@@ -196,13 +204,51 @@ class PartyCreationTests(PartyApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("credit_limit", response.data["error"]["details"])
 
-    def test_negative_payment_terms_is_rejected(self) -> None:
+    def test_party_specific_payment_term_is_accepted(self) -> None:
         response = self.client.post(
-            self.list_url(), self.valid_payload(payment_terms_days=-5), format="json"
+            self.list_url(),
+            self.valid_payload(payment_term=self.sixty_day_term.id),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["payment_term"], self.sixty_day_term.id)
+        self.assertEqual(response.data["payment_term_days"], 60)
+        self.assertFalse(response.data["uses_company_default"])
+        self.assertEqual(response.data["resolved_payment_term_id"], self.sixty_day_term.id)
+
+    def test_party_without_payment_term_resolves_company_default(self) -> None:
+        response = self.client.post(self.list_url(), self.valid_payload(), format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.data["payment_term"])
+        self.assertEqual(response.data["payment_term_days"], self.default_term.days)
+        self.assertEqual(response.data["resolved_payment_term_id"], self.default_term.id)
+        self.assertTrue(response.data["uses_company_default"])
+
+    def test_another_companys_payment_term_is_rejected(self) -> None:
+        """A term id belonging to a different company must never be assignable (IDOR guard)."""
+        response = self.client.post(
+            self.list_url(),
+            self.valid_payload(payment_term=self.other_company_term.id),
+            format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("payment_terms_days", response.data["error"]["details"])
+        self.assertIn("payment_term", response.data["error"]["details"])
+
+    def test_inactive_payment_term_cannot_be_assigned_to_a_new_party(self) -> None:
+        self.sixty_day_term.is_active = False
+        self.sixty_day_term.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.list_url(),
+            self.valid_payload(payment_term=self.sixty_day_term.id),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("payment_term", response.data["error"]["details"])
 
     def test_invalid_billing_pincode_is_rejected(self) -> None:
         response = self.client.post(
@@ -338,6 +384,25 @@ class PartyUpdateTests(PartyApiTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["is_active"])
+
+    def test_resave_succeeds_after_assigned_payment_term_goes_inactive(self) -> None:
+        """
+        Deactivating a term a party already points at must never break that
+        party's ability to save unrelated field changes (the queryset scoping
+        unions in the instance's own already-assigned term, active or not).
+        """
+        self.party.payment_term = self.sixty_day_term
+        self.party.save(update_fields=["payment_term"])
+        self.sixty_day_term.is_active = False
+        self.sixty_day_term.save(update_fields=["is_active"])
+
+        response = self.client.patch(
+            self.detail_url(self.party.id), {"contact_person": "Still Works"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["contact_person"], "Still Works")
+        self.assertEqual(response.data["payment_term"], self.sixty_day_term.id)
 
 
 class PartyDeletionTests(PartyApiTestCase):

@@ -10,6 +10,7 @@ from apps.companies.models import Company
 from apps.items.models import Item, ItemCategory, Unit
 from apps.parties.models import Party
 from apps.sales.models import SalesInvoice, SalesInvoiceItem
+from apps.settings.models import PaymentTerm
 from apps.users.models import User
 
 
@@ -62,6 +63,18 @@ class SalesInvoiceApiTestCase(APITestCase):
             unit=Unit.objects.get(company=self.other_company, name="Piece"),
         )
 
+        # Company.save() seeds the standard 1/30/60/90-day terms (30 = default)
+        # for every new company — see apps.settings.signals.
+        self.default_term = PaymentTerm.objects.get(company=self.company, is_default=True)
+        self.one_day_term = PaymentTerm.objects.get(company=self.company, days=1)
+        self.sixty_day_term = PaymentTerm.objects.get(company=self.company, days=60)
+        self.zero_day_term = PaymentTerm.objects.create(
+            company=self.company, name="Due on Invoice Date", days=0
+        )
+        self.other_company_term = PaymentTerm.objects.get(
+            company=self.other_company, is_default=True
+        )
+
         self.client.force_authenticate(user=self.user)
 
     def list_url(self) -> str:
@@ -87,7 +100,6 @@ class SalesInvoiceApiTestCase(APITestCase):
         payload = {
             "party": self.customer.id,
             "invoice_date": today.isoformat(),
-            "due_date": (today + timedelta(days=14)).isoformat(),
             "tax_mode": SalesInvoice.TaxMode.INTRA_STATE,
             "discount_type": SalesInvoice.DiscountType.PERCENTAGE,
             "discount_value": "0",
@@ -220,15 +232,6 @@ class InvoiceCreationTests(SalesInvoiceApiTestCase):
         payload["items"][0]["rate"] = "-5"
         response = self.client.post(self.list_url(), payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_due_date_before_invoice_date_is_rejected(self) -> None:
-        response = self.client.post(
-            self.list_url(),
-            self.valid_payload(invoice_date="2026-01-15", due_date="2026-01-01"),
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("due_date", response.data["error"]["details"])
 
     def test_party_is_required(self) -> None:
         payload = self.valid_payload()
@@ -424,9 +427,16 @@ class DuplicateInvoiceTests(SalesInvoiceApiTestCase):
 
 
 class OverdueStatusTests(SalesInvoiceApiTestCase):
+    """
+    Uses ``self.zero_day_term`` ("Due on Invoice Date") throughout so
+    ``due_date == invoice_date`` exactly — the simplest way to control
+    overdue-ness precisely now that due_date is server-computed rather than
+    directly settable.
+    """
+
     def test_unpaid_past_due_date_shows_as_overdue(self) -> None:
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        data = self.create_invoice(invoice_date=yesterday, due_date=yesterday)
+        data = self.create_invoice(invoice_date=yesterday, payment_term=self.zero_day_term.id)
         self.client.post(self.finalize_url(data["id"]))
 
         response = self.client.get(self.detail_url(data["id"]))
@@ -434,7 +444,7 @@ class OverdueStatusTests(SalesInvoiceApiTestCase):
 
     def test_unpaid_future_due_date_is_not_overdue(self) -> None:
         tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
-        data = self.create_invoice(due_date=tomorrow, invoice_date=timezone.localdate().isoformat())
+        data = self.create_invoice(invoice_date=tomorrow, payment_term=self.zero_day_term.id)
         self.client.post(self.finalize_url(data["id"]))
 
         response = self.client.get(self.detail_url(data["id"]))
@@ -442,14 +452,14 @@ class OverdueStatusTests(SalesInvoiceApiTestCase):
 
     def test_draft_never_shows_as_overdue(self) -> None:
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        data = self.create_invoice(invoice_date=yesterday, due_date=yesterday)
+        data = self.create_invoice(invoice_date=yesterday, payment_term=self.zero_day_term.id)
 
         response = self.client.get(self.detail_url(data["id"]))
         self.assertEqual(response.data["status"], "DRAFT")
 
     def test_cancelled_never_shows_as_overdue(self) -> None:
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        data = self.create_invoice(invoice_date=yesterday, due_date=yesterday)
+        data = self.create_invoice(invoice_date=yesterday, payment_term=self.zero_day_term.id)
         self.client.post(self.finalize_url(data["id"]))
         self.client.post(self.cancel_url(data["id"]))
 
@@ -458,7 +468,7 @@ class OverdueStatusTests(SalesInvoiceApiTestCase):
 
     def test_fully_paid_never_shows_as_overdue(self) -> None:
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        data = self.create_invoice(invoice_date=yesterday, due_date=yesterday)
+        data = self.create_invoice(invoice_date=yesterday, payment_term=self.zero_day_term.id)
         self.client.post(self.finalize_url(data["id"]))
         invoice = SalesInvoice.objects.get(id=data["id"])
         invoice.paid_amount = invoice.grand_total
@@ -469,12 +479,14 @@ class OverdueStatusTests(SalesInvoiceApiTestCase):
 
     def test_filter_by_overdue_status(self) -> None:
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        overdue_data = self.create_invoice(invoice_date=yesterday, due_date=yesterday)
+        overdue_data = self.create_invoice(
+            invoice_date=yesterday, payment_term=self.zero_day_term.id
+        )
         self.client.post(self.finalize_url(overdue_data["id"]))
 
         tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
         current_data = self.create_invoice(
-            due_date=tomorrow, invoice_date=timezone.localdate().isoformat()
+            invoice_date=tomorrow, payment_term=self.zero_day_term.id
         )
         self.client.post(self.finalize_url(current_data["id"]))
 
@@ -485,6 +497,122 @@ class OverdueStatusTests(SalesInvoiceApiTestCase):
         response = self.client.get(self.list_url(), {"status": "UNPAID"})
         ids = {row["id"] for row in response.data["results"]}
         self.assertEqual(ids, {current_data["id"]})
+
+
+class PaymentTermIntegrationTests(SalesInvoiceApiTestCase):
+    """
+    Worked examples for due-date resolution: due_date is always
+    invoice_date + resolved_term.days, resolution follows party override ->
+    company default (unless the client explicitly picks a term), and once
+    an invoice is created its term/due date are a frozen snapshot that
+    later changes to the master PaymentTerm or the party's own term can
+    never retroactively alter. See docs/PAYMENT_TERMS.md.
+    """
+
+    def test_party_without_own_term_uses_company_default(self) -> None:
+        data = self.create_invoice(invoice_date="2026-03-01")
+
+        self.assertEqual(data["due_date"], "2026-03-31")
+        self.assertEqual(data["payment_term_days"], 30)
+        self.assertEqual(data["payment_term_name"], self.default_term.name)
+
+    def test_party_with_own_term_overrides_company_default(self) -> None:
+        self.customer.payment_term = self.sixty_day_term
+        self.customer.save(update_fields=["payment_term"])
+
+        data = self.create_invoice(invoice_date="2026-03-01")
+
+        self.assertEqual(data["due_date"], "2026-04-30")
+        self.assertEqual(data["payment_term_days"], 60)
+
+    def test_explicit_payment_term_in_payload_overrides_resolution(self) -> None:
+        # self.customer has no own term (would resolve to the 30-day
+        # default) but the client explicitly picks the 1-day term.
+        data = self.create_invoice(invoice_date="2026-03-01", payment_term=self.one_day_term.id)
+
+        self.assertEqual(data["due_date"], "2026-03-02")
+        self.assertEqual(data["payment_term_days"], 1)
+
+    def test_zero_day_term_means_due_on_invoice_date(self) -> None:
+        data = self.create_invoice(invoice_date="2026-03-01", payment_term=self.zero_day_term.id)
+
+        self.assertEqual(data["due_date"], "2026-03-01")
+        self.assertEqual(data["payment_term_name"], "Due on Invoice Date")
+
+    def test_editing_draft_invoice_date_recalculates_due_date(self) -> None:
+        data = self.create_invoice(invoice_date="2026-03-01", payment_term=self.sixty_day_term.id)
+        self.assertEqual(data["due_date"], "2026-04-30")
+
+        payload = self.valid_payload(invoice_date="2026-04-01", payment_term=self.sixty_day_term.id)
+        response = self.client.put(self.detail_url(data["id"]), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["due_date"], "2026-05-31")
+
+    def test_editing_draft_payment_term_recalculates_due_date(self) -> None:
+        data = self.create_invoice(invoice_date="2026-03-01")  # default 30 days
+        self.assertEqual(data["due_date"], "2026-03-31")
+
+        payload = self.valid_payload(invoice_date="2026-03-01", payment_term=self.sixty_day_term.id)
+        response = self.client.put(self.detail_url(data["id"]), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["due_date"], "2026-04-30")
+        self.assertEqual(response.data["payment_term_days"], 60)
+
+    def test_finalized_invoice_snapshot_survives_master_term_days_changing(self) -> None:
+        """
+        The whole point of the snapshot: editing the master PaymentTerm's
+        ``days`` after an invoice references it must never change that
+        invoice's already-computed due date or displayed term.
+        """
+        data = self.create_invoice(invoice_date="2026-03-01", payment_term=self.sixty_day_term.id)
+        self.client.post(self.finalize_url(data["id"]))
+
+        self.sixty_day_term.days = 45
+        self.sixty_day_term.name = "Due in 45 Days (renamed)"
+        self.sixty_day_term.save(update_fields=["days", "name"])
+
+        response = self.client.get(self.detail_url(data["id"]))
+        self.assertEqual(response.data["due_date"], "2026-04-30")
+        self.assertEqual(response.data["payment_term_days"], 60)
+        self.assertEqual(response.data["payment_term_name"], "Due in 60 Days")
+
+    def test_finalized_invoice_snapshot_survives_party_term_changing(self) -> None:
+        self.customer.payment_term = self.sixty_day_term
+        self.customer.save(update_fields=["payment_term"])
+        data = self.create_invoice(invoice_date="2026-03-01")
+        self.assertEqual(data["due_date"], "2026-04-30")
+        self.client.post(self.finalize_url(data["id"]))
+
+        self.customer.payment_term = self.one_day_term
+        self.customer.save(update_fields=["payment_term"])
+
+        response = self.client.get(self.detail_url(data["id"]))
+        self.assertEqual(response.data["due_date"], "2026-04-30")
+        self.assertEqual(response.data["payment_term_days"], 60)
+
+    def test_another_companys_payment_term_is_rejected(self) -> None:
+        """A term id belonging to a different company must never be assignable (IDOR guard)."""
+        response = self.client.post(
+            self.list_url(),
+            self.valid_payload(payment_term=self.other_company_term.id),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("payment_term", response.data["error"]["details"])
+
+    def test_inactive_payment_term_cannot_be_used_for_new_invoice(self) -> None:
+        self.sixty_day_term.is_active = False
+        self.sixty_day_term.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.list_url(),
+            self.valid_payload(payment_term=self.sixty_day_term.id),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("payment_term", response.data["error"]["details"])
 
 
 class SearchFilterTests(SalesInvoiceApiTestCase):
@@ -612,13 +740,126 @@ class OutstandingInvoicesTests(SalesInvoiceApiTestCase):
         self.assertEqual(response.data, [])
 
     def test_ordered_by_due_date_then_invoice_date(self) -> None:
+        term_19_days = PaymentTerm.objects.create(
+            company=self.company, name="Term 19 Days", days=19
+        )
+        term_5_days = PaymentTerm.objects.create(company=self.company, name="Term 5 Days", days=5)
         later_due = self._finalize(
-            self.create_invoice(invoice_date="2026-01-01", due_date="2026-01-20")
+            self.create_invoice(invoice_date="2026-01-01", payment_term=term_19_days.id)
         )
         earlier_due = self._finalize(
-            self.create_invoice(invoice_date="2026-01-05", due_date="2026-01-10")
+            self.create_invoice(invoice_date="2026-01-05", payment_term=term_5_days.id)
         )
 
         response = self.client.get(self.outstanding_url(), {"party": self.customer.id})
         returned_ids = [row["id"] for row in response.data]
         self.assertEqual(returned_ids, [earlier_due["id"], later_due["id"]])
+
+
+class PaymentHistoryTests(SalesInvoiceApiTestCase):
+    """
+    GET /api/sales/invoices/{id}/ -> "payment_history" — every RECEIVED or
+    CANCELLED payment ever allocated to this invoice. Exercises the
+    apps.payments integration end to end rather than mocking it.
+    """
+
+    def _receive_payment(self, invoice_id: int, amount: str, **overrides) -> dict:
+        from apps.payments.models import PaymentIn
+
+        payload = {
+            "party": self.customer.id,
+            "payment_date": timezone.localdate().isoformat(),
+            "amount": amount,
+            "payment_mode": PaymentIn.PaymentMode.CASH,
+            "reference_number": "",
+            "notes": "",
+            "allocations": [{"invoice": invoice_id, "amount": amount}],
+        }
+        payload.update(overrides)
+        create_response = self.client.post(
+            reverse("payments:payment-in-list"), payload, format="json"
+        )
+        assert create_response.status_code == status.HTTP_201_CREATED, create_response.data
+        payment_id = create_response.data["id"]
+        receive_response = self.client.post(
+            reverse("payments:payment-in-receive", args=[payment_id])
+        )
+        assert receive_response.status_code == status.HTTP_200_OK, receive_response.data
+        return receive_response.data
+
+    def test_empty_history_for_invoice_with_no_payments(self) -> None:
+        finalized = self.create_invoice()
+        self.client.post(self.finalize_url(finalized["id"]))
+
+        response = self.client.get(self.detail_url(finalized["id"]))
+        self.assertEqual(response.data["payment_history"], [])
+
+    def test_received_payment_appears_in_history(self) -> None:
+        finalized = self.create_invoice()
+        self.client.post(self.finalize_url(finalized["id"]))
+        payment = self._receive_payment(finalized["id"], "2000.00")
+
+        response = self.client.get(self.detail_url(finalized["id"]))
+        history = response.data["payment_history"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["payment_number"], payment["payment_number"])
+        self.assertEqual(history[0]["amount"], "2000.00")
+        self.assertEqual(history[0]["payment_status"], "RECEIVED")
+
+    def test_multiple_payments_ordered_most_recent_first(self) -> None:
+        finalized = self.create_invoice()
+        self.client.post(self.finalize_url(finalized["id"]))
+        first = self._receive_payment(finalized["id"], "1000.00", payment_date="2026-01-01")
+        second = self._receive_payment(finalized["id"], "1500.00", payment_date="2026-06-01")
+
+        response = self.client.get(self.detail_url(finalized["id"]))
+        history = response.data["payment_history"]
+        self.assertEqual(
+            [row["payment_number"] for row in history],
+            [
+                second["payment_number"],
+                first["payment_number"],
+            ],
+        )
+
+    def test_cancelled_payment_still_appears_but_draft_does_not(self) -> None:
+        from apps.payments.models import PaymentIn
+
+        finalized = self.create_invoice()
+        self.client.post(self.finalize_url(finalized["id"]))
+
+        received = self._receive_payment(finalized["id"], "1000.00")
+        self.client.post(reverse("payments:payment-in-cancel", args=[received["id"]]))
+
+        # A second, still-draft payment allocated to the same invoice would
+        # exceed the (now fully-refunded) outstanding, so use a fresh
+        # invoice to prove drafts are excluded regardless of amount.
+        draft_target = self.create_invoice()
+        self.client.post(self.finalize_url(draft_target["id"]))
+        draft_payload = {
+            "party": self.customer.id,
+            "payment_date": timezone.localdate().isoformat(),
+            "amount": "500.00",
+            "payment_mode": PaymentIn.PaymentMode.CASH,
+            "reference_number": "",
+            "notes": "",
+            "allocations": [{"invoice": draft_target["id"], "amount": "500.00"}],
+        }
+        self.client.post(reverse("payments:payment-in-list"), draft_payload, format="json")
+
+        response = self.client.get(self.detail_url(finalized["id"]))
+        history = response.data["payment_history"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["payment_status"], "CANCELLED")
+
+        draft_response = self.client.get(self.detail_url(draft_target["id"]))
+        self.assertEqual(draft_response.data["payment_history"], [])
+
+    def test_cannot_see_payment_history_for_another_companys_invoice(self) -> None:
+        finalized = self.create_invoice()
+        self.client.post(self.finalize_url(finalized["id"]))
+        self._receive_payment(finalized["id"], "500.00")
+
+        self.client.force_authenticate(user=self.other_user)
+        response = self.client.get(self.detail_url(finalized["id"]))
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

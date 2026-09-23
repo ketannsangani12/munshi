@@ -339,6 +339,33 @@ def recalculate_paid_amount(invoice: SalesInvoice) -> SalesInvoice:
 
 
 # ---------------------------------------------------------------------------
+# Payment terms / due date
+# ---------------------------------------------------------------------------
+
+
+def stamp_payment_term(invoice: SalesInvoice, term) -> None:
+    """
+    Freeze ``term`` onto ``invoice``: the live FK plus the name/days
+    snapshot, and (re)compute ``due_date`` from it. The one place
+    ``due_date`` is ever set — never accepted directly from the client. See
+    docs/PAYMENT_TERMS.md "Why the snapshot exists".
+
+    ``invoice.invoice_date`` must already be set before calling this.
+    ``term`` may be ``None`` (a company with no payment terms configured at
+    all) — due_date then falls back to the invoice date itself ("due on
+    invoice date").
+    """
+    from apps.settings.services import calculate_due_date
+
+    invoice.payment_term = term
+    invoice.payment_term_name = term.name if term else ""
+    invoice.payment_term_days = term.days if term else None
+    invoice.due_date = (
+        calculate_due_date(invoice.invoice_date, term.days) if term else invoice.invoice_date
+    )
+
+
+# ---------------------------------------------------------------------------
 # Lifecycle actions
 # ---------------------------------------------------------------------------
 
@@ -394,15 +421,19 @@ def duplicate_invoice(invoice: SalesInvoice, *, created_by: User) -> SalesInvoic
     """
     Create a new independent DRAFT copying party/items/discounts/tax
     config/notes — never payment info, status, or the original invoice
-    number (see docs/SALES_INVOICE_MODULE.md, "Duplicate invoice").
+    number (see docs/SALES_INVOICE_MODULE.md, "Duplicate invoice"). The
+    payment term is freshly resolved for today's date/the party (not
+    copied from the original snapshot), exactly like any other new
+    invoice — see stamp_payment_term.
     """
+    from apps.settings.services import resolve_payment_term
+
     with transaction.atomic():
-        new_invoice = SalesInvoice.objects.create(
+        new_invoice = SalesInvoice(
             company=invoice.company,
             invoice_number=generate_invoice_number(invoice.company),
             party=invoice.party,
             invoice_date=timezone.localdate(),
-            due_date=timezone.localdate(),
             tax_mode=invoice.tax_mode,
             discount_type=invoice.discount_type,
             discount_value=invoice.discount_value,
@@ -411,6 +442,8 @@ def duplicate_invoice(invoice: SalesInvoice, *, created_by: User) -> SalesInvoic
             status=SalesInvoice.Status.DRAFT,
             created_by=created_by,
         )
+        stamp_payment_term(new_invoice, resolve_payment_term(invoice.company, invoice.party))
+        new_invoice.save()
 
         lines = [
             {

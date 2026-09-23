@@ -1,11 +1,8 @@
+import type { PaymentInStatus, PaymentMode } from "./payment";
+
 /** Mirrors apps.sales.models.SalesInvoice.Status. OVERDUE is display-only — see the backend docstring. */
 export type InvoiceStatus =
-  | "DRAFT"
-  | "UNPAID"
-  | "PARTIALLY_PAID"
-  | "PAID"
-  | "OVERDUE"
-  | "CANCELLED";
+  "DRAFT" | "UNPAID" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" | "CANCELLED";
 
 /** Mirrors apps.sales.models.SalesInvoice.TaxMode. */
 export type TaxMode = "INTRA_STATE" | "INTER_STATE" | "NO_TAX";
@@ -19,6 +16,7 @@ export interface SalesInvoiceListItem {
   invoice_number: string;
   invoice_date: string;
   due_date: string;
+  payment_term_name: string;
   party: number;
   party_name: string;
   grand_total: string;
@@ -75,6 +73,21 @@ export interface InvoiceParty {
   billing_address: string;
 }
 
+/**
+ * One row of an invoice's payment history (InvoicePaymentHistorySerializer)
+ * — a receipt of money actually applied to it. ``amount`` is this specific
+ * allocation's share, not the whole payment's total.
+ */
+export interface InvoicePaymentHistoryRow {
+  payment_id: number;
+  payment_number: string;
+  payment_date: string;
+  payment_mode: PaymentMode;
+  reference_number: string;
+  payment_status: PaymentInStatus;
+  amount: string;
+}
+
 /** Full shape returned by GET /api/sales/invoices/{id}/ (SalesInvoiceDetailSerializer). */
 export interface SalesInvoice {
   id: number;
@@ -82,6 +95,14 @@ export interface SalesInvoice {
   party: InvoiceParty;
   invoice_date: string;
   due_date: string;
+  /**
+   * Snapshot fields, frozen when the term was resolved — never re-derived
+   * from the live PaymentTerm or the party's current term. See
+   * docs/PAYMENT_TERMS.md "Why the snapshot exists".
+   */
+  payment_term: number | null;
+  payment_term_name: string;
+  payment_term_days: number | null;
   tax_mode: TaxMode;
   discount_type: DiscountType;
   discount_value: string;
@@ -99,6 +120,7 @@ export interface SalesInvoice {
   notes: string;
   terms_and_conditions: string;
   items: SalesInvoiceItemRow[];
+  payment_history: InvoicePaymentHistoryRow[];
   created_by_name: string;
   created_at: string;
   updated_at: string;
@@ -119,7 +141,8 @@ export interface SalesInvoiceItemPayload {
 export interface SalesInvoicePayload {
   party: number;
   invoice_date: string;
-  due_date: string;
+  /** due_date is never sent — the backend computes it from invoice_date + payment_term.days. */
+  payment_term: number;
   tax_mode: TaxMode;
   discount_type: DiscountType;
   discount_value: number;

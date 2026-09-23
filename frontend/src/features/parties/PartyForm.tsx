@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { PaymentTermSelect } from "@/features/settings/PaymentTermSelect";
 import { toApiError } from "@/services/apiClient";
 
 import { AddressFields } from "./AddressFields";
@@ -244,16 +245,20 @@ export function PartyForm({ defaultValues, onSubmit, submitLabel = "Save Party" 
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="payment_terms_days">Payment Terms (Days)</Label>
-            <Input
-              id="payment_terms_days"
-              type="number"
-              step="1"
-              min="0"
-              aria-invalid={Boolean(errors.payment_terms_days)}
-              {...register("payment_terms_days", { valueAsNumber: true })}
+            <Label htmlFor="payment_term">Payment Terms</Label>
+            <Controller
+              control={control}
+              name="payment_term"
+              render={({ field }) => (
+                <PaymentTermSelect
+                  id="payment_term"
+                  value={field.value}
+                  onChange={field.onChange}
+                  allowCompanyDefault
+                />
+              )}
             />
-            <FieldError message={errors.payment_terms_days?.message} />
+            <FieldError message={errors.payment_term?.message} />
           </div>
         </CardContent>
       </Card>

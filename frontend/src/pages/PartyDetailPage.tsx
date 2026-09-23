@@ -233,11 +233,7 @@ export default function PartyDetailPage() {
               <CardTitle>Billing Address</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <InfoField
-                label="Address"
-                value={party.billing_address}
-                className="sm:col-span-2"
-              />
+              <InfoField label="Address" value={party.billing_address} className="sm:col-span-2" />
               <InfoField label="City" value={party.billing_city} />
               <InfoField label="State" value={party.billing_state} />
               <InfoField label="Pincode" value={party.billing_pincode} />
@@ -250,11 +246,7 @@ export default function PartyDetailPage() {
               <CardTitle>Shipping Address</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <InfoField
-                label="Address"
-                value={party.shipping_address}
-                className="sm:col-span-2"
-              />
+              <InfoField label="Address" value={party.shipping_address} className="sm:col-span-2" />
               <InfoField label="City" value={party.shipping_city} />
               <InfoField label="State" value={party.shipping_state} />
               <InfoField label="Pincode" value={party.shipping_pincode} />
@@ -273,7 +265,16 @@ export default function PartyDetailPage() {
                 value={OPENING_BALANCE_TYPE_LABELS[party.opening_balance_type]}
               />
               <InfoField label="Credit Limit" value={formatCurrency(party.credit_limit)} />
-              <InfoField label="Payment Terms" value={`${party.payment_terms_days} days`} />
+              <InfoField
+                label="Payment Terms"
+                value={
+                  party.payment_term_name === null
+                    ? undefined
+                    : party.uses_company_default
+                      ? `Company Default (${party.payment_term_name})`
+                      : party.payment_term_name
+                }
+              />
             </CardContent>
           </Card>
 

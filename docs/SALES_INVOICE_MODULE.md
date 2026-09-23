@@ -3,8 +3,9 @@
 Invoicing for the embroidery business's customers — sarees, chundadi, les patti, thread, and
 embroidery services. This document covers the Sales Invoice module specifically; see
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits into the rest of the app (§2.6 tenant scoping,
-§2.7 historical-snapshot discipline) and [ITEMS_MODULE.md](ITEMS_MODULE.md) for the `Item`/`Party`
-fields this module snapshots.
+§2.7 historical-snapshot discipline), [ITEMS_MODULE.md](ITEMS_MODULE.md) for the `Item`/`Party`
+fields this module snapshots, and [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for how `due_date` is
+actually computed (§6 below only summarizes it).
 
 Deliberately **not** implemented by this module (see §11): Purchase Bills, Payment In/Out,
 Expenses, Credit/Debit Notes, real Inventory/stock movements, a Party receivable ledger,
@@ -23,7 +24,10 @@ accepted from the client). Key fields:
 | --- | --- | --- |
 | `invoice_number` | CharField, `editable=False` | Server-generated, immutable once set — see §2. |
 | `party` | FK → Party, `PROTECT` | Must be `CUSTOMER` or `BOTH` — see §6. |
-| `invoice_date`, `due_date` | DateField | `due_date >= invoice_date` is enforced. |
+| `invoice_date` | DateField | |
+| `due_date` | DateField | **Server-computed only** — `invoice_date + payment_term.days`, set by `apps.sales.services.stamp_payment_term`. Never a client-writable field. See [PAYMENT_TERMS.md](PAYMENT_TERMS.md) §6. |
+| `payment_term` | FK → PaymentTerm, nullable, `PROTECT` | Live pointer, used only for "is this term in use" checks — never read directly for display. |
+| `payment_term_name`, `payment_term_days` | CharField / PositiveIntegerField, nullable | Historical snapshot, frozen when the term was resolved — see PAYMENT_TERMS.md §6 for why. |
 | `tax_mode` | choices | `INTRA_STATE` / `INTER_STATE` / `NO_TAX` — explicit, never inferred — see §5. |
 | `discount_type`, `discount_value` | choices / Decimal | Invoice-level discount — see §4. |
 | `subtotal`, `discount_amount`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `tax_amount`, `grand_total` | Decimal | All server-computed — see §4. Never trust a client-submitted total. |
@@ -179,6 +183,11 @@ free text only (same as Items — see ITEMS_MODULE.md).
 - **Item**: similarly re-scoped to `Item.objects.filter(company=company, is_active=True)` — all
   three item types (`PRODUCT`/`SERVICE`/`MATERIAL`) are sellable on an invoice. The frontend
   reuses the existing `ItemSelect` with no `filterType` restriction.
+- **Payment term**: re-scoped the same way to `PaymentTerm.objects.filter(company=company,
+  is_active=True)` (plus the currently-assigned term when editing, even if it's since gone
+  inactive — an IDOR-safety nuance, see PAYMENT_TERMS.md §6). If the client doesn't supply one,
+  `apps.settings.services.resolve_payment_term(company, party)` picks one automatically — see
+  [PAYMENT_TERMS.md](PAYMENT_TERMS.md) §4/§6 for the full resolution and snapshot story.
 
 ## 7. Finalization, editing, and immutability
 
@@ -186,7 +195,11 @@ free text only (same as Items — see ITEMS_MODULE.md).
 - **Draft invoices** are freely editable (`PUT`) and deletable (`DELETE`) — enforced both in the
   view (`SalesInvoiceDetailView._require_draft`, checked before delegating to
   `update()`/`destroy()`) and implicitly by the frontend (the Edit route redirects to the
-  read-only detail page if the invoice is no longer a draft).
+  read-only detail page if the invoice is no longer a draft). This same draft-only gate is what
+  keeps payment term/due date changes possible only pre-finalization — there's no separate check
+  for it (see [PAYMENT_TERMS.md](PAYMENT_TERMS.md) §6): editing `invoice_date` or `payment_term`
+  on a draft recalculates `due_date`; a finalized invoice can't be edited at all, so its due date
+  and payment term snapshot are frozen for good.
 - **Finalizing** (`POST /api/sales/invoices/{id}/finalize/`) requires `DRAFT` status and at least
   one line item; moves status to `UNPAID` (immediately re-derived via `display_status`, so a
   backdated due date can finalize straight into effectively-overdue). Once finalized: the
@@ -315,7 +328,12 @@ Frontend (Zod, `features/sales/invoice-schema.ts`) mirrors these for immediate f
 backend (`calculate_invoice_totals` + `SalesInvoiceCreateUpdateSerializer`) remains authoritative:
 
 - Party: required, must be an active `CUSTOMER`/`BOTH` party belonging to the current company.
-- Invoice date, due date: both required; `due_date >= invoice_date`.
+- Invoice date: required. Due date: **not client-writable** — always `invoice_date +
+  payment_term.days`, so it's structurally always `>= invoice_date` (payment term `days` can never
+  be negative). See [PAYMENT_TERMS.md](PAYMENT_TERMS.md) §6.
+- Payment term: optional on the request — if omitted, resolved automatically (PAYMENT_TERMS.md
+  §4); if supplied, must be an active term belonging to the current company (or the invoice's own
+  already-assigned term, if editing).
 - At least one item line required to finalize (a draft may have zero lines, e.g. mid-edit).
 - Quantity: > 0. Rate: ≥ 0. GST rate: 0–100.
 - Item/invoice discount: `PERCENTAGE` 0–100; `FIXED` ≥ 0 and never exceeding its own basis.
@@ -335,8 +353,10 @@ backend (`calculate_invoice_totals` + `SalesInvoiceCreateUpdateSerializer`) rema
 **Reusable components added by this module** (`src/features/sales/`):
 
 - `InvoiceForm.tsx` — the create/edit form (Invoice Information, Items, Summary, Additional
-  sections). Reuses `PartySelect`/`ItemSelect` from the Parties/Items modules rather than
-  building new pickers.
+  sections). Reuses `PartySelect`/`ItemSelect` from the Parties/Items modules and
+  `PaymentTermSelect` from `features/settings/` rather than building new pickers. Due Date is a
+  disabled, read-only display, mirrored client-side from the selected payment term purely for UX
+  — see [PAYMENT_TERMS.md](PAYMENT_TERMS.md) §11 for the full due-date/payment-term UI story.
 - `InvoiceItemsTable.tsx` — dynamic line-item rows (`useFieldArray`). Selecting an item
   auto-populates name/unit/rate/GST from `ItemSelect`'s result and fetches the item's HSN/SAC
   (not present on the list-item shape) via a follow-up `getItem()` call — every populated field

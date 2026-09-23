@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   BadgeIndianRupee,
   BookText,
+  CalendarClock,
   FileText,
   LayoutDashboard,
   Package,
@@ -65,6 +66,10 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [{ label: "Reports", to: "/reports", icon: BookText }],
   },
   {
-    items: [{ label: "Settings", to: "/settings", icon: Settings }],
+    label: "Settings",
+    items: [
+      { label: "General", to: "/settings", icon: Settings },
+      { label: "Payment Terms", to: "/settings/payment-terms", icon: CalendarClock },
+    ],
   },
 ];

@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { addDays, format, parseISO } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
@@ -17,7 +19,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PartySelect } from "@/features/parties/PartySelect";
+import { PaymentTermSelect } from "@/features/settings/PaymentTermSelect";
 import { toApiError } from "@/services/apiClient";
+import { getParty } from "@/services/partyService";
+import { listPaymentTerms } from "@/services/paymentTermService";
 import { TAX_MODE_LABELS } from "@/types/sales";
 
 import { calculateInvoiceTotals } from "./calculations";
@@ -66,12 +71,54 @@ export function InvoiceForm({ defaultValues, onSubmit, allowFinalize = true }: I
   const taxMode = watch("tax_mode");
   const discountType = watch("discount_type");
   const discountValue = watch("discount_value");
+  const invoiceDate = watch("invoice_date");
+  const paymentTermId = watch("payment_term");
 
   // Not memoized: react-hook-form's watch() reuses the same array/object
   // reference for a field array across renders even when nested leaf
   // values change (it mutates internal state in place), so a useMemo
   // keyed on that reference would silently serve a stale calculation.
   const totals = calculateInvoiceTotals(taxMode, discountType, discountValue || 0, items);
+
+  // Same list PaymentTermSelect fetches — react-query dedupes the request,
+  // this just needs the term's `days` to mirror due_date for display.
+  const { data: paymentTerms } = useQuery({
+    queryKey: ["payment-terms", "select"],
+    queryFn: listPaymentTerms,
+    staleTime: 60_000,
+  });
+
+  // Due date is authoritatively computed server-side from invoice_date +
+  // payment_term.days (see apps.sales.services.stamp_payment_term) — this
+  // mirrors that purely so the user sees it update immediately, and is
+  // never itself sent to the API (see toInvoicePayload).
+  useEffect(() => {
+    const term = paymentTerms?.find((candidate) => candidate.id === paymentTermId);
+    if (!term || !invoiceDate) return;
+    const parsedInvoiceDate = parseISO(invoiceDate);
+    if (Number.isNaN(parsedInvoiceDate.getTime())) return;
+    setValue("due_date", format(addDays(parsedInvoiceDate, term.days), "yyyy-MM-dd"));
+  }, [paymentTerms, paymentTermId, invoiceDate, setValue]);
+
+  // Fired only when the user actively picks a party (never on initial
+  // mount/defaultValues), so editing an existing draft's already-chosen
+  // payment term is never silently clobbered. Mirrors the backend's own
+  // "party selected -> resolve payment term" resolution
+  // (apps.settings.services.resolve_payment_term) purely for the initial
+  // dropdown selection — the user can still change it before saving.
+  const handlePartyChange = async (partyId: number | null) => {
+    setValue("party", partyId ?? 0, { shouldValidate: true });
+    if (!partyId) return;
+    try {
+      const party = await getParty(partyId);
+      if (party.resolved_payment_term_id) {
+        setValue("payment_term", party.resolved_payment_term_id, { shouldValidate: true });
+      }
+    } catch {
+      // Best-effort UX only — the backend still authoritatively resolves
+      // the term server-side if the form is submitted without one chosen.
+    }
+  };
 
   const handleFormSubmit = async (values: InvoiceFormValues) => {
     setFormError(null);
@@ -97,7 +144,7 @@ export function InvoiceForm({ defaultValues, onSubmit, allowFinalize = true }: I
               render={({ field }) => (
                 <PartySelect
                   value={field.value || null}
-                  onChange={(partyId) => field.onChange(partyId ?? 0)}
+                  onChange={(partyId) => void handlePartyChange(partyId)}
                   filterType="CUSTOMER"
                   placeholder="Select a customer..."
                 />
@@ -124,20 +171,27 @@ export function InvoiceForm({ defaultValues, onSubmit, allowFinalize = true }: I
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="due_date">Due Date *</Label>
+            <Label htmlFor="payment_term">Payment Terms *</Label>
             <Controller
               control={control}
-              name="due_date"
+              name="payment_term"
               render={({ field }) => (
-                <DatePicker
-                  id="due_date"
+                <PaymentTermSelect
+                  id="payment_term"
                   value={field.value}
-                  onChange={field.onChange}
-                  aria-invalid={Boolean(errors.due_date)}
+                  onChange={(id) => field.onChange(id ?? 0)}
                 />
               )}
             />
-            <FieldError message={errors.due_date?.message} />
+            <FieldError message={errors.payment_term?.message} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="due_date">Due Date</Label>
+            <DatePicker id="due_date" value={watch("due_date")} onChange={() => {}} disabled />
+            <p className="text-muted-foreground text-xs">
+              Calculated automatically from the invoice date and payment terms.
+            </p>
           </div>
 
           <div className="space-y-2">

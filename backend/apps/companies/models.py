@@ -27,6 +27,7 @@ class Company(TimeStampedModel):
     # invoice; the field is simply omitted from the printout when blank.
     gstin = models.CharField("GSTIN", max_length=15, blank=True)
     address = models.TextField(blank=True)
+    phone = models.CharField(max_length=20, blank=True)
     # Free-text state name. Used only as a *hint* for choosing a sales
     # invoice's tax mode in the UI — the invoice always stores its own
     # explicit tax_mode, so this is never load-bearing for the actual GST
@@ -40,6 +41,10 @@ class Company(TimeStampedModel):
     # Configurable Payment In number prefix (e.g. "PIN-"). See
     # apps.payments.services.generate_payment_number.
     payment_in_prefix = models.CharField(max_length=10, default="PIN-")
+
+    # Configurable Purchase Bill number prefix (e.g. "PB-"). See
+    # apps.purchases.services.generate_bill_number.
+    purchase_bill_prefix = models.CharField(max_length=10, default="PB-")
 
     class Meta:
         db_table = "companies"

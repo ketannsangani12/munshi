@@ -65,7 +65,36 @@ class SalesInvoice(TimeStampedModel):
     )
 
     invoice_date = models.DateField()
+
+    # Server-computed only (invoice_date + payment_term.days) — never a
+    # directly client-writable field. See apps.sales.services.stamp_payment_term,
+    # the one place this is ever set.
     due_date = models.DateField()
+
+    # Live pointer to the resolved term, used only for "is this term in use"
+    # checks (apps.settings.services.payment_term_in_use) — never read
+    # directly for display. See the snapshot fields below for that.
+    payment_term = models.ForeignKey(
+        "settings.PaymentTerm",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sales_invoices",
+    )
+
+    # --- Snapshot, frozen at the moment the term was resolved (invoice
+    # creation, or a draft edit that touches party/invoice_date/payment_term
+    # — see stamp_payment_term). Deliberately duplicated rather than read
+    # through the live payment_term FK above: editing a PaymentTerm's
+    # name/days later, or changing a party's payment term, must never alter
+    # an already-created invoice's displayed terms or due date. Example: an
+    # invoice created when "Net 30" meant 30 days must still show "Net 30"
+    # and its original due date even if someone later edits that
+    # PaymentTerm to mean 45 days. Blank/null on invoices that predate this
+    # module (due_date alone remains authoritative for those). See
+    # docs/PAYMENT_TERMS.md.
+    payment_term_name = models.CharField(max_length=100, blank=True)
+    payment_term_days = models.PositiveIntegerField(null=True, blank=True)
 
     tax_mode = models.CharField(max_length=15, choices=TaxMode.choices, default=TaxMode.INTRA_STATE)
 

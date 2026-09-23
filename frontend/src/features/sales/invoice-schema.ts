@@ -40,10 +40,10 @@ export const invoiceItemSchema = z
       "GST rate cannot exceed 100%.",
     ),
   })
-  .refine(
-    (line) => line.discount_type !== "PERCENTAGE" || line.discount_value <= 100,
-    { message: "Percentage discount cannot exceed 100%.", path: ["discount_value"] },
-  );
+  .refine((line) => line.discount_type !== "PERCENTAGE" || line.discount_value <= 100, {
+    message: "Percentage discount cannot exceed 100%.",
+    path: ["discount_value"],
+  });
 
 export type InvoiceItemFormValues = z.infer<typeof invoiceItemSchema>;
 
@@ -65,17 +65,17 @@ export const invoiceSchema = z
   .object({
     party: z.number().int().positive("Select a customer."),
     invoice_date: z.string().min(1, "Invoice date is required."),
-    due_date: z.string().min(1, "Due date is required."),
+    // Server-computed only (invoice_date + payment_term.days) — the form
+    // mirrors it for display, but it's never sent to the API. See
+    // toInvoicePayload and apps.sales.services.stamp_payment_term.
+    due_date: z.string(),
+    payment_term: z.number().int().positive("Select a payment term."),
     tax_mode: z.enum(["INTRA_STATE", "INTER_STATE", "NO_TAX"]),
     discount_type: z.enum(["PERCENTAGE", "FIXED"]),
     discount_value: nonNegativeNumber("Discount cannot be negative."),
     notes: z.string(),
     terms_and_conditions: z.string(),
     items: z.array(invoiceItemSchema).min(1, "Add at least one item."),
-  })
-  .refine((data) => data.due_date >= data.invoice_date, {
-    message: "Due date cannot be before the invoice date.",
-    path: ["due_date"],
   })
   .refine((data) => data.discount_type !== "PERCENTAGE" || data.discount_value <= 100, {
     message: "Percentage discount cannot exceed 100%.",
@@ -88,6 +88,7 @@ export const INVOICE_FORM_DEFAULTS: InvoiceFormValues = {
   party: 0,
   invoice_date: "",
   due_date: "",
+  payment_term: 0,
   tax_mode: "INTRA_STATE",
   discount_type: "PERCENTAGE",
   discount_value: 0,
@@ -97,16 +98,17 @@ export const INVOICE_FORM_DEFAULTS: InvoiceFormValues = {
 };
 
 /**
- * Strips the display-only item snapshot fields (item_name/item_code/unit/
- * hsn_sac — populated from ItemSelect purely for the UI) down to what the
- * API actually accepts. The backend derives those snapshot fields itself
- * from the live Item.
+ * Strips the display-only fields (item_name/item_code/unit/hsn_sac —
+ * populated from ItemSelect purely for the UI; due_date, mirrored purely
+ * for display) down to what the API actually accepts. The backend derives
+ * item snapshots from the live Item and computes due_date itself from
+ * invoice_date + payment_term.days — see apps.sales.services.stamp_payment_term.
  */
 export function toInvoicePayload(values: InvoiceFormValues): SalesInvoicePayload {
   return {
     party: values.party,
     invoice_date: values.invoice_date,
-    due_date: values.due_date,
+    payment_term: values.payment_term,
     tax_mode: values.tax_mode,
     discount_type: values.discount_type,
     discount_value: values.discount_value,

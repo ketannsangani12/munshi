@@ -38,7 +38,7 @@ function partyToFormValues(party: Party): PartyFormValues {
     opening_balance: Number(party.opening_balance),
     opening_balance_type: party.opening_balance_type,
     credit_limit: Number(party.credit_limit),
-    payment_terms_days: party.payment_terms_days,
+    payment_term: party.payment_term,
     notes: party.notes,
     is_active: party.is_active,
   };

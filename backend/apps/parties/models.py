@@ -98,7 +98,18 @@ class Party(TimeStampedModel):
         default=0,
         validators=[MinValueValidator(0)],
     )
-    payment_terms_days = models.PositiveIntegerField(default=0)
+
+    # Null means "use the company's default payment term" (see
+    # apps.settings.services.resolve_payment_term) — a party never silently
+    # copies the company default's days at save time, so a later change to
+    # the company default still applies to any party left on NULL.
+    payment_term = models.ForeignKey(
+        "settings.PaymentTerm",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="parties",
+    )
 
     notes = models.TextField(blank=True)
 
@@ -128,10 +139,6 @@ class Party(TimeStampedModel):
             models.CheckConstraint(
                 condition=models.Q(credit_limit__gte=0),
                 name="party_credit_limit_gte_0",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(payment_terms_days__gte=0),
-                name="party_payment_terms_days_gte_0",
             ),
         ]
 

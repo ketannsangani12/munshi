@@ -67,10 +67,8 @@ export const partySchema = z.object({
   opening_balance: nonNegativeNumber("Opening balance cannot be negative."),
   opening_balance_type: z.enum(["RECEIVABLE", "PAYABLE"]),
   credit_limit: nonNegativeNumber("Credit limit cannot be negative."),
-  payment_terms_days: nonNegativeNumber("Payment terms cannot be negative.").refine(
-    (value) => Number.isInteger(value),
-    "Payment terms must be a whole number of days.",
-  ),
+  /** null = use the company default payment term — see PaymentTermSelect. */
+  payment_term: z.number().int().positive().nullable(),
   notes: z.string(),
   is_active: z.boolean(),
 });
@@ -100,7 +98,7 @@ export const PARTY_FORM_DEFAULTS: PartyFormValues = {
   opening_balance: 0,
   opening_balance_type: "RECEIVABLE",
   credit_limit: 0,
-  payment_terms_days: 0,
+  payment_term: null,
   notes: "",
   is_active: true,
 };
@@ -129,7 +127,7 @@ export function toPartyPayload(values: PartyFormValues): PartyPayload {
     opening_balance: values.opening_balance,
     opening_balance_type: values.opening_balance_type,
     credit_limit: values.credit_limit,
-    payment_terms_days: values.payment_terms_days,
+    payment_term: values.payment_term,
     notes: values.notes,
     is_active: values.is_active,
   };

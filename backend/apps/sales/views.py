@@ -150,6 +150,9 @@ class SalesInvoiceDetailView(SalesInvoiceQuerysetMixin, generics.RetrieveUpdateD
         return SalesInvoiceDetailSerializer
 
     def get_queryset(self) -> QuerySet[SalesInvoice]:
+        # payment_allocations isn't prefetched here: get_payment_history()
+        # always re-queries it with its own filter/order (excluding drafts,
+        # newest first), so a broad prefetch would just be a wasted query.
         return self.get_base_queryset().prefetch_related("items", "items__item")
 
     def _require_draft(self, invoice: SalesInvoice, action: str) -> None:
