@@ -126,6 +126,17 @@ class SalesInvoice(TimeStampedModel):
         max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
 
+    # Sum of valid (non-cancelled) Credit Note adjustments against this
+    # invoice — a second, independent reduction of the receivable, kept
+    # deliberately separate from paid_amount (a Credit Note is not a
+    # payment; see docs/CREDIT_NOTE_MODULE.md). The single place this is
+    # ever written is apps.sales.services.recalculate_credited_amount,
+    # called by apps.credit_notes.services after recording/cancelling a
+    # Credit Note — mirrors paid_amount/recalculate_paid_amount exactly.
+    credited_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
+
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.DRAFT)
 
     notes = models.TextField(blank=True)
@@ -166,8 +177,11 @@ class SalesInvoice(TimeStampedModel):
 
     @property
     def balance_amount(self):
-        """grand_total owed minus what's been paid so far. Never negative."""
-        balance = self.grand_total - self.paid_amount
+        """
+        grand_total owed minus what's been paid and minus any valid Credit
+        Note adjustments. Never negative.
+        """
+        balance = self.grand_total - self.paid_amount - self.credited_amount
         return balance if balance > 0 else type(balance)(0)
 
     @property

@@ -17,6 +17,41 @@ export interface PurchaseBillListItem {
   party_name: string;
   total_amount: string;
   paid_amount: string;
+  /** Sum of valid Debit Note adjustments against this bill — see docs/DEBIT_NOTE_MODULE.md. */
+  debited_amount: string;
+  balance_amount: string;
+  status: PurchaseBillStatus;
+}
+
+/**
+ * Row shape returned by GET /api/purchase-bills/outstanding/?party={id}
+ * (OutstandingPurchaseBillSerializer) — used by the Payment Out allocation table.
+ */
+export interface OutstandingPurchaseBill {
+  id: number;
+  bill_number: string;
+  bill_date: string;
+  due_date: string;
+  total_amount: string;
+  paid_amount: string;
+  debited_amount: string;
+  balance_amount: string;
+  status: PurchaseBillStatus;
+}
+
+/**
+ * Row shape returned by GET /api/purchase-bills/debitable/?party={id}
+ * (DebitablePurchaseBillSerializer) — used by the Debit Note form's
+ * Purchase Bill selector and "Bill Information" panel.
+ */
+export interface DebitablePurchaseBill {
+  id: number;
+  bill_number: string;
+  bill_date: string;
+  due_date: string;
+  total_amount: string;
+  paid_amount: string;
+  debited_amount: string;
   balance_amount: string;
   status: PurchaseBillStatus;
 }
@@ -83,6 +118,7 @@ export interface PurchaseBill {
   round_off: string;
   total_amount: string;
   paid_amount: string;
+  debited_amount: string;
   balance_amount: string;
   status: PurchaseBillStatus;
   notes: string;

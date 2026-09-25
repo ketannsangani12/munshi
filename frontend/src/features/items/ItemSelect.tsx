@@ -15,6 +15,8 @@ interface ItemSelectProps {
   onChange: (itemId: number | null, item: ItemListItem | null) => void;
   /** Restrict to one item type (e.g. only PRODUCT for a sales line). Omit to show all. */
   filterType?: ItemType;
+  /** Restrict to items with track_inventory=true (e.g. Stock Adjustment lines). Omit to show all. */
+  trackInventoryOnly?: boolean;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -29,6 +31,7 @@ export function ItemSelect({
   value,
   onChange,
   filterType,
+  trackInventoryOnly = false,
   placeholder = "Select an item...",
   disabled = false,
 }: ItemSelectProps) {
@@ -37,12 +40,13 @@ export function ItemSelect({
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["items", "select", debouncedSearch, filterType],
+    queryKey: ["items", "select", debouncedSearch, filterType, trackInventoryOnly],
     queryFn: () =>
       listItems({
         search: debouncedSearch || undefined,
         item_type: filterType,
         is_active: true,
+        track_inventory: trackInventoryOnly || undefined,
         page_size: 50,
       }),
     enabled: open,

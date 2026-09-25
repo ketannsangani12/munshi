@@ -1,6 +1,6 @@
 from datetime import date
 
-from django.db.models import F, QuerySet
+from django.db.models import DecimalField, ExpressionWrapper, F, QuerySet
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -16,6 +16,7 @@ from . import services
 from .models import SalesInvoice
 from .pdf import render_invoice_pdf
 from .serializers import (
+    CreditableInvoiceSerializer,
     OutstandingInvoiceSerializer,
     SalesInvoiceCreateUpdateSerializer,
     SalesInvoiceDetailSerializer,
@@ -73,16 +74,26 @@ class SalesInvoiceListCreateView(SalesInvoiceQuerysetMixin, generics.ListCreateA
         params = self.request.query_params
         today = timezone.localdate()
 
+        # Annotated once here so every "still owes money" filter below
+        # compares against the same combined figure — a Credit Note
+        # reduces the receivable exactly like a payment does (see
+        # apps.sales.services._status_from_payment / docs/CREDIT_NOTE_MODULE.md).
+        queryset = queryset.annotate(
+            effective_paid=ExpressionWrapper(
+                F("paid_amount") + F("credited_amount"), output_field=DecimalField()
+            )
+        )
+
         status_param = params.get("status", "").upper()
         if status_param == SalesInvoice.Status.OVERDUE:
             queryset = queryset.filter(
                 status__in=[SalesInvoice.Status.UNPAID, SalesInvoice.Status.PARTIALLY_PAID],
                 due_date__lt=today,
-                paid_amount__lt=F("grand_total"),
+                effective_paid__lt=F("grand_total"),
             )
         elif status_param in (SalesInvoice.Status.UNPAID, SalesInvoice.Status.PARTIALLY_PAID):
             queryset = queryset.filter(status=status_param).exclude(
-                due_date__lt=today, paid_amount__lt=F("grand_total")
+                due_date__lt=today, effective_paid__lt=F("grand_total")
             )
         elif status_param:
             queryset = queryset.filter(status=status_param)
@@ -128,8 +139,41 @@ class SalesInvoiceOutstandingView(SalesInvoiceQuerysetMixin, generics.ListAPIVie
             self.get_base_queryset()
             .filter(party_id=party_id)
             .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
-            .filter(paid_amount__lt=F("grand_total"))
+            .annotate(
+                effective_paid=ExpressionWrapper(
+                    F("paid_amount") + F("credited_amount"), output_field=DecimalField()
+                )
+            )
+            .filter(effective_paid__lt=F("grand_total"))
             .order_by("due_date", "invoice_date", "id")
+        )
+
+
+class SalesInvoiceCreditableView(SalesInvoiceQuerysetMixin, generics.ListAPIView):
+    """
+    GET /api/sales/invoices/creditable/?party={id} -> finalized, non-cancelled
+    invoices for a customer that a new Credit Note may be created against.
+    Unlike ``SalesInvoiceOutstandingView``, this deliberately does NOT
+    require a remaining balance — a fully-paid invoice can still validly
+    receive a Credit Note (see docs/CREDIT_NOTE_MODULE.md §14, "Customer
+    Credit / Refund Preparation"). Unpaginated, newest-first, for the
+    Credit Note form's Sales Invoice selector.
+    """
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+    serializer_class = CreditableInvoiceSerializer
+    pagination_class = None
+
+    def get_queryset(self) -> QuerySet[SalesInvoice]:
+        party_id = _parse_int(self.request.query_params.get("party"))
+        if party_id is None:
+            return SalesInvoice.objects.none()
+
+        return (
+            self.get_base_queryset()
+            .filter(party_id=party_id)
+            .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
+            .order_by("-invoice_date", "-id")
         )
 
 

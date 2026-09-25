@@ -22,8 +22,11 @@ function itemToFormValues(item: Item): ItemFormValues {
     gst_rate: Number(item.gst_rate),
     sale_price: Number(item.sale_price),
     purchase_price: Number(item.purchase_price),
+    track_inventory: item.track_inventory,
     opening_stock: Number(item.opening_stock),
     opening_stock_rate: Number(item.opening_stock_rate),
+    opening_stock_date: item.opening_stock_date,
+    minimum_stock_level: Number(item.minimum_stock_level),
     description: item.description,
     is_active: item.is_active,
   };

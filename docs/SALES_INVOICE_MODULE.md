@@ -7,11 +7,12 @@ embroidery services. This document covers the Sales Invoice module specifically;
 fields this module snapshots, and [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for how `due_date` is
 actually computed (§6 below only summarizes it).
 
-Deliberately **not** implemented by this module (see §11): Purchase Bills, Payment In/Out,
-Expenses, Credit/Debit Notes, real Inventory/stock movements, a Party receivable ledger,
+Deliberately **not** implemented by this module (see §11): a Party receivable ledger,
 double-entry accounting, e-invoice/e-way bill/GST filing, a payment gateway, recurring invoices,
-or multiple price lists. The module is designed so all of these can be added later without
-reshaping what already exists — that's the point of the "future integration" notes throughout.
+or multiple price lists. Purchase Bills, Payment In/Out, Expenses, Credit/Debit Notes, and
+Inventory (docs/INVENTORY_MODULE.md — `finalize_invoice()`/`cancel_invoice()` call into it) are
+now built. The module is designed so the rest of this list can be added later without reshaping
+what already exists — that's the point of the "future integration" notes throughout.
 
 ## 1. Models (`backend/apps/sales/models.py`)
 
@@ -266,11 +267,10 @@ implemented today**:
   correctly reports `True` once a party has any invoice (wired in this module so Party
   deactivation/deletion checks are accurate), but that's the only cross-module link that exists
   so far.
-- **Inventory.** Selling a `PRODUCT` or `MATERIAL` line item should eventually create a `SALE`
-  stock movement (see ITEMS_MODULE.md §7 for the intended `StockMovement` shape);
-  `apps.items.services.item_has_transactions()` now correctly reports `True` once an item appears
-  on any invoice line (same reasoning as above), but no stock is actually decremented today.
-  `SERVICE` items should never participate in a future stock movement.
+- **Inventory.** Now built — see docs/INVENTORY_MODULE.md. Finalizing an invoice creates a `SALE`
+  stock movement for each `track_inventory` line (`apps.sales.services.finalize_invoice()` calls
+  `apps.inventory.services.record_sales_invoice_movements()`); cancelling reverses them. A
+  `SERVICE` item can never have `track_inventory` on, so it never participates.
 - **Credit/Debit Notes.** The only way to "undo" a finalized invoice today is Cancel (§8, soft,
   all-or-nothing) or Duplicate-and-fix-forward (§8). Partial corrections belong in a future
   Credit/Debit Note module, not in this one.

@@ -3,6 +3,9 @@ import {
   BadgeIndianRupee,
   BookText,
   CalendarClock,
+  ClipboardList,
+  FileMinus,
+  FilePlus2,
   FileText,
   LayoutDashboard,
   Package,
@@ -43,11 +46,17 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     label: "Sales",
-    items: [{ label: "Invoices", to: "/sales/invoices", icon: FileText }],
+    items: [
+      { label: "Invoices", to: "/sales/invoices", icon: FileText },
+      { label: "Credit Notes", to: "/credit-notes", icon: FileMinus },
+    ],
   },
   {
     label: "Purchase",
-    items: [{ label: "Bills", to: "/purchases/bills", icon: ShoppingCart }],
+    items: [
+      { label: "Bills", to: "/purchases/bills", icon: ShoppingCart },
+      { label: "Debit Notes", to: "/debit-notes", icon: FilePlus2 },
+    ],
   },
   {
     label: "Payments",
@@ -60,7 +69,11 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [{ label: "Expenses", to: "/expenses", icon: Receipt }],
   },
   {
-    items: [{ label: "Inventory", to: "/inventory", icon: Warehouse }],
+    label: "Inventory",
+    items: [
+      { label: "Overview", to: "/inventory", icon: Warehouse },
+      { label: "Stock Adjustments", to: "/stock-adjustments", icon: ClipboardList },
+    ],
   },
   {
     items: [{ label: "Reports", to: "/reports", icon: BookText }],

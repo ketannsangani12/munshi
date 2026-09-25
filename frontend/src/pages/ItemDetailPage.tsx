@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { Pencil, Power, PowerOff, Trash2, Warehouse } from "lucide-react";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -190,6 +190,24 @@ export default function ItemDetailPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Inventory</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <InfoField label="Track Inventory" value={item.track_inventory ? "Yes" : "No"} />
+          {item.track_inventory && (
+            <>
+              <InfoField
+                label="Current Stock"
+                value={`${Number(item.current_stock)} ${item.unit_name}`}
+              />
+              <InfoField label="Minimum Stock Level" value={Number(item.minimum_stock_level).toString()} />
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Additional Information</CardTitle>
         </CardHeader>
         <CardContent>
@@ -207,10 +225,19 @@ export default function ItemDetailPage() {
           <CardTitle>Stock &amp; Sales History</CardTitle>
         </CardHeader>
         <CardContent>
-          <EmptyState
-            title="Nothing to show yet."
-            description="Stock movements and sales/purchase history will appear here once the Inventory and Sales/Purchase modules are built."
-          />
+          {item.track_inventory ? (
+            <Button asChild variant="outline">
+              <Link to={`/inventory/${item.id}`}>
+                <Warehouse className="size-4" />
+                View Stock Movement History
+              </Link>
+            </Button>
+          ) : (
+            <EmptyState
+              title="This item doesn't track inventory."
+              description='Enable "Track Inventory" on the item form to see its stock movement history here.'
+            />
+          )}
         </CardContent>
       </Card>
 

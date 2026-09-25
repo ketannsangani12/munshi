@@ -85,6 +85,10 @@ class ItemListCreateView(ItemQuerysetMixin, generics.ListCreateAPIView):
         if is_active is not None:
             queryset = queryset.filter(is_active=is_active)
 
+        track_inventory = parse_bool(self.request.query_params.get("track_inventory"))
+        if track_inventory is not None:
+            queryset = queryset.filter(track_inventory=track_inventory)
+
         return queryset
 
     def perform_create(self, serializer: ItemCreateUpdateSerializer) -> None:

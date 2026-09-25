@@ -27,14 +27,21 @@ export const itemSchema = z
     ),
     sale_price: nonNegativeNumber("Sale price cannot be negative."),
     purchase_price: nonNegativeNumber("Purchase price cannot be negative."),
+    track_inventory: z.boolean(),
     opening_stock: nonNegativeNumber("Opening stock cannot be negative."),
     opening_stock_rate: nonNegativeNumber("Opening stock rate cannot be negative."),
+    opening_stock_date: z.string().nullable(),
+    minimum_stock_level: nonNegativeNumber("Minimum stock level cannot be negative."),
     description: z.string(),
     is_active: z.boolean(),
   })
   .refine((data) => !(data.item_type === "SERVICE" && data.opening_stock > 0), {
     message: "Service items cannot have opening stock.",
     path: ["opening_stock"],
+  })
+  .refine((data) => !(data.item_type === "SERVICE" && data.track_inventory), {
+    message: "Service items cannot track inventory.",
+    path: ["track_inventory"],
   });
 
 export type ItemFormValues = z.infer<typeof itemSchema>;
@@ -49,8 +56,11 @@ export const ITEM_FORM_DEFAULTS: ItemFormValues = {
   gst_rate: 0,
   sale_price: 0,
   purchase_price: 0,
+  track_inventory: false,
   opening_stock: 0,
   opening_stock_rate: 0,
+  opening_stock_date: null,
+  minimum_stock_level: 0,
   description: "",
   is_active: true,
 };

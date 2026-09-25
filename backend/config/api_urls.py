@@ -18,4 +18,10 @@ urlpatterns = [
     path("sales/", include("apps.sales.urls")),
     path("purchase-bills/", include("apps.purchases.urls")),
     path("payments/", include("apps.payments.urls")),
+    path("expenses/", include("apps.expenses.urls")),
+    path("expense-categories/", include("apps.expenses.category_urls")),
+    path("credit-notes/", include("apps.credit_notes.urls")),
+    path("debit-notes/", include("apps.debit_notes.urls")),
+    path("inventory/", include("apps.inventory.urls")),
+    path("stock-adjustments/", include("apps.inventory.adjustment_urls")),
 ]

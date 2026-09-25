@@ -67,6 +67,10 @@ LOCAL_APPS = [
     "apps.sales",
     "apps.purchases",
     "apps.payments",
+    "apps.expenses",
+    "apps.credit_notes",
+    "apps.debit_notes",
+    "apps.inventory",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

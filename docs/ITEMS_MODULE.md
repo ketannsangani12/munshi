@@ -70,9 +70,12 @@ convention already used for Party's `party_type`).
 
 `opening_stock` / `opening_stock_rate` capture the quantity and value a business already has on
 hand when it starts using this software — e.g. Chundadi: 500 pieces @ ₹40, Saree: 100 @ ₹300.
-This is **not** a stock ledger. There is no `StockMovement` model yet and no way to record a
-sale, purchase, or adjustment against stock. See §7 for what happens to these two fields once
-Inventory is built.
+These two fields alone are **not** a stock ledger — `opening_stock_rate` remains purely
+informational (no valuation/COGS is ever computed from it). The Inventory module
+(docs/INVENTORY_MODULE.md) is now built: when `track_inventory` is on, `opening_stock` (plus the
+newer `opening_stock_date`) is converted into one `OPENING_STOCK` `StockMovement` via
+`apps.inventory.services.set_opening_stock()`, and `Item.current_stock` — not `opening_stock` — is
+the live, cached source of truth for stock on hand from then on. See §7.
 
 ## 5. Service items
 
@@ -81,8 +84,11 @@ Physical stock doesn't apply to services (e.g. "Embroidery Charges"). For `SERVI
 - The **frontend** disables the Opening Stock / Opening Stock Rate fields and forces them to `0`
   the moment "Service" is selected (`features/items/ItemForm.tsx`).
 - The **backend** is authoritative: `ItemCreateUpdateSerializer.validate()` rejects any
-  `SERVICE` item with a non-zero `opening_stock`, regardless of what the client sends.
-- The future Inventory module should never treat a `SERVICE` item as physical stock.
+  `SERVICE` item with a non-zero `opening_stock`, or `track_inventory=True` on a `SERVICE` item,
+  regardless of what the client sends.
+- Every Inventory integration point (docs/INVENTORY_MODULE.md §6) skips any line whose
+  `item.track_inventory` is `False`, so a `SERVICE` item — which can never have `track_inventory`
+  on — never generates a stock movement.
 
 ## 6. Active / inactive
 
@@ -101,41 +107,29 @@ Same convention as Party: `is_active` is a soft flag, not a delete.
   while any item still references it (`category_in_use`/`unit_in_use`, backed by `on_delete
   =PROTECT` as a second line of defense).
 
-## 7. Future integration {#future-integration}
+## 7. Integration with later modules
 
-Not implemented in this module — documented here so the discipline isn't lost when these
-modules are eventually built.
+This section originally documented planned future integration; Sales Invoices, Purchase Bills,
+Credit/Debit Notes, and Inventory are now all built. Kept here as a pointer rather than deleted,
+since the discipline it describes is still the rule those modules follow.
 
-**Sales Invoices / Purchase Bills.** A line item will reference `Item` (and the invoice/bill
-header will reference `Party`) by foreign key, but must copy a **snapshot** of the values that
-matter at that moment onto the line/header itself:
+**Sales Invoices / Purchase Bills / Credit Notes / Debit Notes.** Each line item references `Item`
+(and the document header references `Party`) by foreign key, but always copies a **snapshot** of
+the values that mattered at that moment onto the line/header itself — `name`, `item_code`,
+`hsn_sac`, `gst_rate`, `unit`, and the rate actually charged, from `Item`; name, GSTIN, billing
+address, etc. from `Party`. Editing the master `Item` or `Party` later — a price change, a
+renamed category, a corrected GST rate — never retroactively changes a historical document.
+Neither `Item` nor `Party` has a "locked" or versioned field; the safeguard lives entirely in
+each document's own line model, which stores its own copies rather than joining through to the
+live master record at display time.
 
-- From `Item`: `name`, `item_code`, `hsn_sac`, `gst_rate`, `unit`, and the rate actually charged.
-- From `Party`: name, GSTIN, billing address, etc.
-
-Editing the master `Item` or `Party` later — a price change, a renamed category, a corrected
-GST rate — must **never** retroactively change a historical invoice or bill. Neither model has a
-"locked" or versioned field; that's intentional. The safeguard belongs entirely in the future
-invoice/bill line model, which should store its own copies rather than always joining through to
-the live master record.
-
-**Inventory (`StockMovement`).** When the Inventory module is built, expect a `StockMovement`
-model with a `movement_type` such as:
-
-```
-OPENING
-PURCHASE
-SALE
-SALE_RETURN
-PURCHASE_RETURN
-ADJUSTMENT_IN
-ADJUSTMENT_OUT
-```
-
-At that point, each existing item's `opening_stock` should be converted into one `OPENING`
-`StockMovement`, and `opening_stock`/`opening_stock_rate` on `Item` become historical/display
-fields rather than the live source of truth for stock on hand. This module intentionally does
-not implement `StockMovement` now.
+**Inventory (`StockMovement`).** See docs/INVENTORY_MODULE.md for the full write-up. In short:
+`Item` gained `track_inventory`/`current_stock`/`minimum_stock_level`/`opening_stock_date`, and a
+new `apps.inventory` app owns the append-only `StockMovement` ledger plus a `StockAdjustment`
+document for manual corrections. `opening_stock`/`opening_stock_rate` on `Item` remain exactly as
+described in §4 (the one-time snapshot fed into the ledger's opening movement); `current_stock`,
+not either of those two fields, is the live source of truth for stock on hand once Inventory is
+tracking an item.
 
 ## 8. Default categories and units
 
@@ -248,18 +242,21 @@ bypassed:
 | -------------------- | ------------------------------------------ | ----------------------------------------------------------- |
 | `/items`            | `pages/ItemsPage.tsx`                    | Table, search, filters (type/category/status), pagination, row actions (View/Edit/Deactivate). "Categories" and "Units" buttons open manager dialogs. |
 | `/items/new`        | `pages/ItemNewPage.tsx`                  | `ItemForm` in create mode.                                 |
-| `/items/{id}`       | `pages/ItemDetailPage.tsx`               | Sections: Basic Information, Pricing, Tax, Opening Stock, Additional Information, and a "Stock & Sales History" placeholder card. No tabs (unlike Party's detail page — nothing to tab between yet). |
+| `/items/{id}`       | `pages/ItemDetailPage.tsx`               | Sections: Basic Information, Pricing, Tax, Opening Stock, Inventory (current/minimum stock, added by docs/INVENTORY_MODULE.md), Additional Information, and "Stock & Sales History" (a link to the Stock Detail page when `track_inventory` is on, a placeholder otherwise). No tabs (unlike Party's detail page — nothing to tab between yet). |
 | `/items/{id}/edit`  | `pages/ItemEditPage.tsx`                 | `ItemForm` in edit mode.                                    |
 
 **Reusable components added by this module** (`src/features/items/`, `src/components/ui/`):
 
-- `ItemForm.tsx` — the create/edit form (sections: Basic Information, Pricing, Tax, Opening
-  Stock, Additional). Disables/zeroes Opening Stock for `SERVICE` items.
+- `ItemForm.tsx` — the create/edit form (sections: Basic Information, Pricing, Tax, Inventory
+  (Track Inventory / Opening Stock / Opening Stock Rate / Opening Stock Date / Minimum Stock
+  Level — the latter two shown only while Track Inventory is on), Additional). Disables/zeroes
+  Opening Stock and forces Track Inventory off for `SERVICE` items.
 - `ItemFilters.tsx` — search + item type + category (dynamic, fetched) + status filters.
 - `ItemTypeBadge.tsx` / `ItemStatusBadge.tsx`.
 - `ItemSelect.tsx` — search-as-you-type picker (mirrors `PartySelect`), active items only by
-  default, optional `filterType`. For Sales Invoices, Purchase Bills, and Inventory to reuse
-  rather than re-implementing a dropdown.
+  default, optional `filterType` and `trackInventoryOnly` (used by the Stock Adjustment line-item
+  table, docs/INVENTORY_MODULE.md §12). Reused by Sales Invoices, Purchase Bills, Credit/Debit
+  Notes, and Inventory rather than re-implementing a dropdown per module.
 - `CategorySelect.tsx` / `UnitSelect.tsx` — plain dropdown pickers (not search-as-you-type —
   category/unit lists are small, so a `Select` populated from one query is the right amount of
   complexity). Loading and empty states included.

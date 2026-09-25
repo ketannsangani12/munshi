@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from django.db.models import F, QuerySet
+from django.db.models import DecimalField, ExpressionWrapper, F, QuerySet
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -18,6 +18,8 @@ from . import services
 from .models import PurchaseBill
 from .pdf import render_purchase_bill_pdf
 from .serializers import (
+    DebitablePurchaseBillSerializer,
+    OutstandingPurchaseBillSerializer,
     PurchaseBillCreateUpdateSerializer,
     PurchaseBillDetailSerializer,
     PurchaseBillListSerializer,
@@ -74,16 +76,26 @@ class PurchaseBillListCreateView(PurchaseBillQuerysetMixin, generics.ListCreateA
         params = self.request.query_params
         today = timezone.localdate()
 
+        # Annotated once here so every "still owes money" filter below
+        # compares against the same combined figure — a Debit Note
+        # reduces the payable exactly like a payment does (see
+        # apps.purchases.services._status_from_payment / docs/DEBIT_NOTE_MODULE.md).
+        queryset = queryset.annotate(
+            effective_paid=ExpressionWrapper(
+                F("paid_amount") + F("debited_amount"), output_field=DecimalField()
+            )
+        )
+
         status_param = params.get("status", "").upper()
         if status_param == PurchaseBill.Status.OVERDUE:
             queryset = queryset.filter(
                 status__in=[PurchaseBill.Status.UNPAID, PurchaseBill.Status.PARTIALLY_PAID],
                 due_date__lt=today,
-                paid_amount__lt=F("total_amount"),
+                effective_paid__lt=F("total_amount"),
             )
         elif status_param in (PurchaseBill.Status.UNPAID, PurchaseBill.Status.PARTIALLY_PAID):
             queryset = queryset.filter(status=status_param).exclude(
-                due_date__lt=today, paid_amount__lt=F("total_amount")
+                due_date__lt=today, effective_paid__lt=F("total_amount")
             )
         elif status_param:
             queryset = queryset.filter(status=status_param)
@@ -112,6 +124,69 @@ class PurchaseBillListCreateView(PurchaseBillQuerysetMixin, generics.ListCreateA
 
     def perform_create(self, serializer: PurchaseBillCreateUpdateSerializer) -> None:
         serializer.save()
+
+
+class PurchaseBillOutstandingView(PurchaseBillQuerysetMixin, generics.ListAPIView):
+    """
+    GET /api/purchase-bills/outstanding/?party={id} -> finalized, non-cancelled
+    bills with a balance still owed, for the Payment Out allocation table.
+    Unpaginated (a supplier's open bills are always a small, boundable
+    set) and ordered oldest-due-first so both the frontend's default
+    display and its "Auto Allocate" both use the same server-side order —
+    neither hard-codes it independently. Mirrors
+    ``apps.sales.views.SalesInvoiceOutstandingView`` exactly.
+    """
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+    serializer_class = OutstandingPurchaseBillSerializer
+    pagination_class = None
+
+    def get_queryset(self) -> QuerySet[PurchaseBill]:
+        party_id = _parse_int(self.request.query_params.get("party"))
+        if party_id is None:
+            return PurchaseBill.objects.none()
+
+        return (
+            self.get_base_queryset()
+            .filter(party_id=party_id)
+            .exclude(status__in=[PurchaseBill.Status.DRAFT, PurchaseBill.Status.CANCELLED])
+            .annotate(
+                effective_paid=ExpressionWrapper(
+                    F("paid_amount") + F("debited_amount"), output_field=DecimalField()
+                )
+            )
+            .filter(effective_paid__lt=F("total_amount"))
+            .order_by("due_date", "bill_date", "id")
+        )
+
+
+class PurchaseBillDebitableView(PurchaseBillQuerysetMixin, generics.ListAPIView):
+    """
+    GET /api/purchase-bills/debitable/?party={id} -> finalized, non-cancelled
+    bills for a supplier that a new Debit Note may be created against.
+    Unlike ``PurchaseBillOutstandingView``, this deliberately does NOT
+    require a remaining balance — a fully-paid bill can still validly
+    receive a Debit Note (mirrors
+    ``apps.sales.views.SalesInvoiceCreditableView`` exactly — see
+    docs/DEBIT_NOTE_MODULE.md). Unpaginated, newest-first, for the Debit
+    Note form's Purchase Bill selector.
+    """
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+    serializer_class = DebitablePurchaseBillSerializer
+    pagination_class = None
+
+    def get_queryset(self) -> QuerySet[PurchaseBill]:
+        party_id = _parse_int(self.request.query_params.get("party"))
+        if party_id is None:
+            return PurchaseBill.objects.none()
+
+        return (
+            self.get_base_queryset()
+            .filter(party_id=party_id)
+            .exclude(status__in=[PurchaseBill.Status.DRAFT, PurchaseBill.Status.CANCELLED])
+            .order_by("-bill_date", "-id")
+        )
 
 
 class PurchaseBillDetailView(PurchaseBillQuerysetMixin, generics.RetrieveUpdateDestroyAPIView):

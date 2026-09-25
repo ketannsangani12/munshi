@@ -152,6 +152,17 @@ class PurchaseBill(TimeStampedModel):
         max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
 
+    # Sum of valid (non-cancelled) Debit Note adjustments against this
+    # bill — a second, independent reduction of the payable, kept
+    # deliberately separate from paid_amount (a Debit Note is not a
+    # payment; see docs/DEBIT_NOTE_MODULE.md). The single place this is
+    # ever written is apps.purchases.services.recalculate_debited_amount,
+    # called by apps.debit_notes.services after recording/cancelling a
+    # Debit Note — mirrors paid_amount/recalculate_paid_amount exactly.
+    debited_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
+
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.DRAFT)
 
     notes = models.TextField(blank=True)
@@ -194,8 +205,11 @@ class PurchaseBill(TimeStampedModel):
 
     @property
     def balance_amount(self):
-        """total_amount owed minus what's been paid so far. Never negative."""
-        balance = self.total_amount - self.paid_amount
+        """
+        total_amount owed minus what's been paid and minus any valid
+        Debit Note adjustments. Never negative.
+        """
+        balance = self.total_amount - self.paid_amount - self.debited_amount
         return balance if balance > 0 else type(balance)(0)
 
     @property

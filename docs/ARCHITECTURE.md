@@ -68,9 +68,15 @@ apps/
 ├── items/       Products/services/materials — see docs/ITEMS_MODULE.md.
 │   └── ...
 ├── sales/       Sales invoices — see docs/SALES_INVOICE_MODULE.md.
-│   ├── models.py      SalesInvoice, SalesInvoiceItem (historical snapshot — §2.7)
+│   ├── models.py      SalesInvoice, SalesInvoiceItem (historical snapshot — §2.7).
+│   │                  SalesInvoice.credited_amount sits alongside paid_amount —
+│   │                  see docs/CREDIT_NOTE_MODULE.md §8 for why extending (not
+│   │                  duplicating) this app's own status/balance logic was the
+│   │                  sanctioned move for Credit Notes.
 │   ├── services.py    calculate_invoice_totals, invoice numbering, status/finalize/cancel/duplicate,
-│   │                  recalculate_paid_amount (the one place Payment In feeds back into an invoice)
+│   │                  recalculate_paid_amount (Payment In feeds back into an invoice) and
+│   │                  recalculate_credited_amount (Credit Notes do — same centralized
+│   │                  status function, never a second copy)
 │   ├── pdf.py         Real PDF generation (ReportLab), reads Company for the letterhead
 │   └── ...
 ├── purchases/   Purchase bills — see docs/PURCHASE_BILL_MODULE.md. Mirrors apps.sales
@@ -81,10 +87,48 @@ apps/
 │   │                  numbering, status/finalize/cancel/duplicate
 │   ├── pdf.py         Real PDF generation (ReportLab), reuses apps.sales.pdf's style constants
 │   └── ...
-└── payments/    Payment In — see docs/PAYMENT_IN_MODULE.md.
-    ├── models.py      PaymentIn, PaymentInAllocation (many-to-many join to SalesInvoice)
-    ├── services.py    payment numbering, allocation validation, create/receive/cancel
-    ├── pdf.py         Real receipt PDF (ReportLab), styled to match apps.sales.pdf
+└── payments/    Payment In (docs/PAYMENT_IN_MODULE.md) *and* Payment Out
+    │            (docs/PAYMENT_OUT_MODULE.md) — both directions live in this
+    │            one app/file-set (mirrors of each other), not two apps.
+    ├── models.py      PaymentIn/PaymentInAllocation (-> SalesInvoice) and
+    │                  PaymentOut/PaymentOutAllocation (-> PurchaseBill)
+    ├── services.py    payment numbering, allocation validation, create/
+    │                  receive-or-pay/cancel — for both directions independently
+    ├── pdf.py         Real receipt PDFs (ReportLab) for both directions,
+    │                  sharing one set of style constants, styled to match apps.sales.pdf
+    └── ...
+├── expenses/    Direct business expenses — see docs/EXPENSE_MODULE.md. Deliberately
+│   │            distinct from Purchase Bills/Payment Out — never creates either.
+│   ├── models.py      ExpenseCategory, Expense (DRAFT/RECORDED/CANCELLED — the
+│   │                  same 3-state shape as PaymentIn/PaymentOut, not Purchase
+│   │                  Bill/Sales Invoice's richer UNPAID/PARTIALLY_PAID/PAID/OVERDUE)
+│   ├── services.py    calculate_expense_totals (wraps apps.sales' calculation
+│   │                  engine with one synthetic line), expense numbering,
+│   │                  record/cancel/duplicate, default category seeding
+│   ├── pdf.py         Real PDF generation (ReportLab), reuses apps.sales.pdf's style constants
+│   └── ...
+├── credit_notes/ Sales-side credit notes against a Sales Invoice — see
+│   │            docs/CREDIT_NOTE_MODULE.md. Never a payment; never touches
+│   │            Payment In; reduces apps.sales.models.SalesInvoice.credited_amount.
+│   ├── models.py      CreditNote, CreditNoteItem (historical snapshot — §2.7),
+│   │                  CreditNoteAdjustment (mirrors PaymentInAllocation's shape)
+│   ├── services.py    calculate_credit_note_totals (wraps apps.sales' calculation
+│   │                  engine, mirrors apps.purchases' own wrapper), credit note
+│   │                  numbering, over-credit validation, record/cancel/duplicate
+│   ├── pdf.py         Real PDF generation (ReportLab), reuses apps.sales.pdf's style constants
+│   └── ...
+└── debit_notes/  Purchase-side debit notes against a Purchase Bill — the exact
+    │            mirror image of credit_notes — see docs/DEBIT_NOTE_MODULE.md.
+    │            Never a payment; never touches Payment Out; reduces
+    │            apps.purchases.models.PurchaseBill.debited_amount. Its eligible-
+    │            amount rule deliberately differs from Credit Note's own (it
+    │            subtracts Payment Out already made — see that doc's §7).
+    ├── models.py      DebitNote, DebitNoteItem (historical snapshot — §2.7),
+    │                  DebitNoteAdjustment (mirrors CreditNoteAdjustment's shape)
+    ├── services.py    calculate_debit_note_totals (wraps apps.sales' calculation
+    │                  engine), debit note numbering, over-adjustment validation,
+    │                  record/cancel/duplicate
+    ├── pdf.py         Real PDF generation (ReportLab), reuses apps.sales.pdf's style constants
     └── ...
 ```
 
@@ -260,16 +304,27 @@ Parties (customers/suppliers), Items (products/services/materials, with categori
 Payment Terms (reusable due-date rules, shared by Parties, Sales Invoices and Purchase Bills),
 Sales Invoices (with GST calculation, PDF/print, and simple status tracking), Purchase Bills
 (the mirror image of Sales Invoices — see docs/PURCHASE_BILL_MODULE.md for exactly how it reuses
-vs. duplicates that module), and Payment In (invoice allocation, advance payments, PDF receipts)
-are built. Still deliberately absent: Payment Out, Expenses, Credit/Debit Notes, real Inventory
-(stock movements/ledger), a Party receivable/payable ledger, double-entry accounting, and
-fine-grained permissions beyond the `role` field placeholder. Building these prematurely would
-mean guessing at requirements the schema doesn't need yet — the modules that exist establish the
-pattern (see §2.3/§2.6); follow it rather than inventing a new one. See
+vs. duplicates that module), Payment In (invoice allocation, advance payments, PDF receipts), and
+Payment Out (the mirror image of Payment In, against Purchase Bills — see
+docs/PAYMENT_OUT_MODULE.md), Expenses (direct business expenses, deliberately never creating a
+Purchase Bill or Payment Out — see docs/EXPENSE_MODULE.md), Credit Notes (sales-side credit
+against a Sales Invoice, deliberately never a payment — see docs/CREDIT_NOTE_MODULE.md), and Debit
+Notes (the purchase-side mirror image of Credit Notes, against Purchase Bills — see
+docs/DEBIT_NOTE_MODULE.md), and Inventory (a quantity-only stock ledger integrating with all four
+document types above plus a new Stock Adjustment document — see docs/INVENTORY_MODULE.md) are
+built. Still deliberately absent: inventory valuation (FIFO/LIFO/COGS), a Party receivable/payable
+ledger, double-entry accounting, and fine-grained permissions beyond the `role` field placeholder.
+Building these prematurely would mean guessing at requirements the schema doesn't need yet — the
+modules that exist establish the pattern (see §2.3/§2.6); follow it rather than inventing a new
+one. See
 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the intended order,
 [ITEMS_MODULE.md](ITEMS_MODULE.md) for Items, [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for Payment
 Terms, [SALES_INVOICE_MODULE.md](SALES_INVOICE_MODULE.md) for Sales Invoices,
-[PURCHASE_BILL_MODULE.md](PURCHASE_BILL_MODULE.md) for Purchase Bills (including its own §7 for
-the exact integration point a future Payment Out module should hook into), and
-[PAYMENT_IN_MODULE.md](PAYMENT_IN_MODULE.md) for Payment In specifically (including its own §22
-for the exact integration points a future Party ledger and Cash/Bank Book should hook into).
+[PURCHASE_BILL_MODULE.md](PURCHASE_BILL_MODULE.md) for Purchase Bills,
+[PAYMENT_IN_MODULE.md](PAYMENT_IN_MODULE.md) for Payment In (including its own §22 for the exact
+integration points a future Party ledger and Cash/Bank Book should hook into),
+[PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md) for Payment Out,
+[EXPENSE_MODULE.md](EXPENSE_MODULE.md) for Expenses,
+[CREDIT_NOTE_MODULE.md](CREDIT_NOTE_MODULE.md) for Credit Notes,
+[DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md) for Debit Notes, and
+[INVENTORY_MODULE.md](INVENTORY_MODULE.md) for Inventory specifically.

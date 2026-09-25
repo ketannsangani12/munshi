@@ -7,8 +7,11 @@ foundation (calculation engine, GST splitting, historical-snapshot discipline, n
 draft/finalize/cancel/duplicate lifecycle) and [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for payment
 term resolution/snapshotting, which Purchase Bills reuse identically.
 
-Deliberately **not** implemented by this module (see §7): Payment Out, inventory/stock movements,
-a Supplier payable ledger/report, Debit Notes.
+Deliberately **not** implemented by this module: a Supplier payable ledger/report. Payment Out
+(§7), Debit Notes, and Inventory are now implemented — see
+[PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md), [DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md), and
+[INVENTORY_MODULE.md](INVENTORY_MODULE.md) (`finalize_bill()`/`cancel_bill()` call into it — see
+that doc's §6 for exactly how).
 
 ## 1. Why this module reuses Sales Invoice instead of duplicating it
 
@@ -124,20 +127,17 @@ its own spec), `ordering` (`bill_date`, `due_date`, `total_amount`, `created_at`
 "payment status" param — `status` already exhaustively covers every payment-related state
 (`UNPAID`/`PARTIALLY_PAID`/`PAID`/`OVERDUE`), so a second param would just duplicate it.
 
-## 7. Payment Out readiness (not implemented in this task)
+## 7. Payment Out integration
 
 `PurchaseBill.paid_amount`/`balance_amount` (a property, `total_amount - paid_amount`, clamped at
-0 — identical shape to `SalesInvoice.balance_amount`) already exist and `display_status` already
-reacts correctly to `paid_amount`, but nothing currently writes to it — there is no Payment Out
-module, no payment-to-bill allocation, and no partial-payment UI. `apps.purchases.services`
-deliberately stops short of a `recalculate_paid_amount` function (there's no allocation model yet
-to sum from), but is otherwise structured exactly like `apps.sales.services` so that when Payment
-Out is built, it can add one following `apps.sales.services.recalculate_paid_amount` — and
-`apps.payments.services`' use of it after receiving/cancelling a `PaymentIn` — as its template:
-lock the bill row, sum the relevant allocation rows, write `paid_amount`, re-derive `status` via
-`recompute_status_after_payment` (which already exists and is exercised today by `finalize_bill`).
-`cancel_bill` already blocks cancelling a bill with `paid_amount > 0`, the same placeholder guard
-Sales Invoice uses pending its own Payment In integration point.
+0 — identical shape to `SalesInvoice.balance_amount`) are now driven by
+`apps.purchases.services.recalculate_paid_amount(bill)` — the one place these fields are ever
+written from payment data, called by `apps.payments.services.pay_payment_out`/`cancel_payment_out`
+after every allocation-affecting transition (see [PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md)
+§4). `display_status` was already correct once `paid_amount` was right, so nothing about it
+changed. `cancel_bill` still blocks cancelling a bill with `paid_amount > 0` — now a real,
+exercised guard rather than a placeholder, since Payment Out can actually make that condition
+true.
 
 ## 8. Frontend
 
@@ -145,7 +145,7 @@ Sales Invoice uses pending its own Payment In integration point.
 | --- | --- | --- |
 | `/purchases/bills` | `pages/PurchaseBillsPage.tsx` | Table, search + status/supplier/date-range filters, pagination, row actions (View/Edit-if-draft/Print/Download PDF/Duplicate/Cancel-if-finalized). |
 | `/purchases/bills/new` | `pages/PurchaseBillNewPage.tsx` | `PurchaseBillForm` in create mode. |
-| `/purchases/bills/{id}` | `pages/PurchaseBillDetailPage.tsx` | Supplier & Bill Information, Items, Summary (Subtotal/Item Discount/Bill Discount/Taxable/GST/Round Off/Total/Paid/Balance), Notes/Terms, metadata. No Payment History card (§7). |
+| `/purchases/bills/{id}` | `pages/PurchaseBillDetailPage.tsx` | Supplier & Bill Information, Items, Summary (Subtotal/Item Discount/Bill Discount/Taxable/GST/Round Off/Total/Paid/Balance — Paid/Balance now move as Payment Out payments are made against this bill), Notes/Terms, metadata. No dedicated Payment History card yet — Payment Out's own detail page (PAYMENT_OUT_MODULE.md §12) is where a payment's allocations are shown today. |
 | `/purchases/bills/{id}/edit` | `pages/PurchaseBillEditPage.tsx` | DRAFT only — redirects to the detail page otherwise. |
 | `/purchases/bills/{id}/print` | `pages/PurchaseBillPrintPage.tsx` | Standalone, outside `AppLayout`. |
 

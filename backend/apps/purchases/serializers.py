@@ -125,6 +125,68 @@ class PurchaseBillListSerializer(serializers.ModelSerializer):
             "party_name",
             "total_amount",
             "paid_amount",
+            "debited_amount",
+            "balance_amount",
+            "status",
+        ]
+        read_only_fields = fields
+
+    def get_status(self, bill: PurchaseBill) -> str:
+        return services.display_status(bill)
+
+
+class OutstandingPurchaseBillSerializer(serializers.ModelSerializer):
+    """
+    Lean shape for ``GET /api/purchase-bills/outstanding/`` — the Payment
+    Out allocation table only needs enough to let the user pick an amount
+    per bill, not the full detail payload. Mirrors
+    ``apps.sales.serializers.OutstandingInvoiceSerializer`` exactly.
+    """
+
+    balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PurchaseBill
+        fields = [
+            "id",
+            "bill_number",
+            "bill_date",
+            "due_date",
+            "total_amount",
+            "paid_amount",
+            "debited_amount",
+            "balance_amount",
+            "status",
+        ]
+        read_only_fields = fields
+
+    def get_status(self, bill: PurchaseBill) -> str:
+        return services.display_status(bill)
+
+
+class DebitablePurchaseBillSerializer(serializers.ModelSerializer):
+    """
+    Lean shape for ``GET /api/purchase-bills/debitable/`` — the Debit
+    Note form's Purchase Bill selector and its "Bill Information" panel
+    (original total, paid, existing debit notes, outstanding). Mirrors
+    ``apps.sales.serializers.CreditableInvoiceSerializer`` — deliberately
+    includes fully-paid bills too, see the view's own docstring.
+    """
+
+    balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PurchaseBill
+        fields = [
+            "id",
+            "bill_number",
+            "bill_date",
+            "due_date",
+            "total_amount",
+            "paid_amount",
+            "debited_amount",
             "balance_amount",
             "status",
         ]
@@ -168,6 +230,7 @@ class PurchaseBillDetailSerializer(serializers.ModelSerializer):
             "round_off",
             "total_amount",
             "paid_amount",
+            "debited_amount",
             "balance_amount",
             "status",
             "notes",

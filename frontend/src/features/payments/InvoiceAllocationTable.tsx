@@ -35,9 +35,10 @@ interface InvoiceAllocationTableProps {
 }
 
 function formatMoney(amount: number): string {
-  return new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-    amount,
-  );
+  return new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
 function round2(value: number): number {
@@ -101,7 +102,13 @@ export function InvoiceAllocationTable({
       ) : (
         <>
           <div className="flex justify-end">
-            <Button type="button" variant="outline" size="sm" onClick={handleAutoAllocate} disabled={disabled}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAutoAllocate}
+              disabled={disabled}
+            >
               <Wand2 className="size-4" />
               Auto Allocate
             </Button>
@@ -131,7 +138,9 @@ export function InvoiceAllocationTable({
                       <TableCell>{formatDateOnly(row.due_date)}</TableCell>
                       <TableCell className="text-right">{formatMoney(row.grand_total)}</TableCell>
                       <TableCell className="text-right">{formatMoney(row.paid_amount)}</TableCell>
-                      <TableCell className="text-right">{formatMoney(row.balance_amount)}</TableCell>
+                      <TableCell className="text-right">
+                        {formatMoney(row.balance_amount)}
+                      </TableCell>
                       <TableCell>
                         <Input
                           type="number"

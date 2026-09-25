@@ -58,6 +58,7 @@ export function ItemForm({ defaultValues, onSubmit, submitLabel = "Save Item" }:
 
   const itemType = watch("item_type");
   const isService = itemType === "SERVICE";
+  const trackInventory = watch("track_inventory");
 
   // Service items don't carry physical stock — force it to zero the moment
   // the type becomes SERVICE, mirroring the backend's own validation.
@@ -65,13 +66,17 @@ export function ItemForm({ defaultValues, onSubmit, submitLabel = "Save Item" }:
     if (isService) {
       setValue("opening_stock", 0);
       setValue("opening_stock_rate", 0);
+      setValue("track_inventory", false);
     }
   }, [isService, setValue]);
 
   const handleFormSubmit = async (values: ItemFormValues) => {
     setFormError(null);
     try {
-      await onSubmit(values);
+      await onSubmit({
+        ...values,
+        opening_stock_date: values.opening_stock_date || null,
+      });
     } catch (error) {
       setFormError(toApiError(error).message);
     }
@@ -203,40 +208,88 @@ export function ItemForm({ defaultValues, onSubmit, submitLabel = "Save Item" }:
 
       <Card>
         <CardHeader>
-          <CardTitle>Opening Stock</CardTitle>
+          <CardTitle>Inventory</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="opening_stock">Opening Stock</Label>
-            <Input
-              id="opening_stock"
-              type="number"
-              step="0.001"
-              min="0"
-              disabled={isService}
-              aria-invalid={Boolean(errors.opening_stock)}
-              {...register("opening_stock", { valueAsNumber: true })}
-            />
-            <FieldError message={errors.opening_stock?.message} />
-            {isService && (
-              <p className="text-muted-foreground text-xs">
-                Service items don't carry physical stock.
-              </p>
+        <CardContent className="space-y-4">
+          <Controller
+            control={control}
+            name="track_inventory"
+            render={({ field }) => (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="track_inventory"
+                  checked={field.value}
+                  disabled={isService}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                />
+                <Label htmlFor="track_inventory" className="cursor-pointer font-normal">
+                  Track Inventory
+                </Label>
+              </div>
             )}
-          </div>
+          />
+          {isService && (
+            <p className="text-muted-foreground text-xs">
+              Service items don't carry physical stock.
+            </p>
+          )}
+          <FieldError message={errors.track_inventory?.message} />
 
-          <div className="space-y-2">
-            <Label htmlFor="opening_stock_rate">Opening Stock Rate</Label>
-            <Input
-              id="opening_stock_rate"
-              type="number"
-              step="0.01"
-              min="0"
-              disabled={isService}
-              aria-invalid={Boolean(errors.opening_stock_rate)}
-              {...register("opening_stock_rate", { valueAsNumber: true })}
-            />
-            <FieldError message={errors.opening_stock_rate?.message} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="opening_stock">Opening Stock</Label>
+              <Input
+                id="opening_stock"
+                type="number"
+                step="0.001"
+                min="0"
+                disabled={isService}
+                aria-invalid={Boolean(errors.opening_stock)}
+                {...register("opening_stock", { valueAsNumber: true })}
+              />
+              <FieldError message={errors.opening_stock?.message} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="opening_stock_rate">Opening Stock Rate</Label>
+              <Input
+                id="opening_stock_rate"
+                type="number"
+                step="0.01"
+                min="0"
+                disabled={isService}
+                aria-invalid={Boolean(errors.opening_stock_rate)}
+                {...register("opening_stock_rate", { valueAsNumber: true })}
+              />
+              <FieldError message={errors.opening_stock_rate?.message} />
+            </div>
+
+            {trackInventory && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="opening_stock_date">Opening Stock Date</Label>
+                  <Input
+                    id="opening_stock_date"
+                    type="date"
+                    {...register("opening_stock_date")}
+                  />
+                  <FieldError message={errors.opening_stock_date?.message} />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="minimum_stock_level">Minimum Stock Level</Label>
+                  <Input
+                    id="minimum_stock_level"
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    aria-invalid={Boolean(errors.minimum_stock_level)}
+                    {...register("minimum_stock_level", { valueAsNumber: true })}
+                  />
+                  <FieldError message={errors.minimum_stock_level?.message} />
+                </div>
+              </>
+            )}
           </div>
         </CardContent>
       </Card>

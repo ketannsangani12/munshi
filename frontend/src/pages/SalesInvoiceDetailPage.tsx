@@ -349,6 +349,12 @@ export default function SalesInvoiceDetailPage() {
               <span className="text-muted-foreground">Paid Amount</span>
               <span>{formatCurrency(invoice.paid_amount)}</span>
             </div>
+            {Number(invoice.credited_amount) > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Credit Notes</span>
+                <span>{formatCurrency(invoice.credited_amount)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-base font-semibold">
               <span>Balance Due</span>
               <span>{formatCurrency(invoice.balance_amount)}</span>

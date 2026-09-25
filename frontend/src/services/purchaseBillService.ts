@@ -1,6 +1,8 @@
 import { apiClient } from "./apiClient";
 import type { PaginatedResponse } from "@/types/api";
 import type {
+  DebitablePurchaseBill,
+  OutstandingPurchaseBill,
   PurchaseBill,
   PurchaseBillListItem,
   PurchaseBillListParams,
@@ -18,9 +20,36 @@ export async function listPurchaseBills(
   return data;
 }
 
+/**
+ * GET /api/purchase-bills/outstanding/?party={id} — finalized, non-cancelled
+ * bills with a balance still owed, oldest-due-first. Used by the Payment
+ * Out allocation table. Unpaginated (a plain array), matching the backend.
+ */
+export async function getOutstandingPurchaseBills(
+  partyId: number,
+): Promise<OutstandingPurchaseBill[]> {
+  const { data } = await apiClient.get<OutstandingPurchaseBill[]>("/purchase-bills/outstanding/", {
+    params: { party: partyId },
+  });
+  return data;
+}
+
 /** GET /api/purchase-bills/{id}/ */
 export async function getPurchaseBill(id: number): Promise<PurchaseBill> {
   const { data } = await apiClient.get<PurchaseBill>(`/purchase-bills/${id}/`);
+  return data;
+}
+
+/**
+ * GET /api/purchase-bills/debitable/?party={id} — finalized, non-cancelled
+ * bills for a supplier that a new Debit Note may be created against
+ * (deliberately includes fully-paid bills — see the backend view's
+ * docstring). Used by the Debit Note form's Purchase Bill selector.
+ */
+export async function getDebitablePurchaseBills(partyId: number): Promise<DebitablePurchaseBill[]> {
+  const { data } = await apiClient.get<DebitablePurchaseBill[]>("/purchase-bills/debitable/", {
+    params: { party: partyId },
+  });
   return data;
 }
 

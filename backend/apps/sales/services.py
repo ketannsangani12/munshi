@@ -270,12 +270,20 @@ def calculate_invoice_totals(
 
 
 def _status_from_payment(invoice: SalesInvoice) -> str:
-    """DRAFT/CANCELLED pass through unchanged; otherwise PAID/PARTIALLY_PAID/UNPAID from paid_amount."""
+    """
+    DRAFT/CANCELLED pass through unchanged; otherwise PAID/PARTIALLY_PAID/
+    UNPAID from ``paid_amount + credited_amount`` — a Credit Note reduces
+    the receivable exactly like a payment does for status purposes, even
+    though it is never a payment (see docs/CREDIT_NOTE_MODULE.md). This is
+    the single centralized place either kind of reduction is considered;
+    do not duplicate this comparison elsewhere.
+    """
     if invoice.status in (SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED):
         return invoice.status
-    if invoice.paid_amount >= invoice.grand_total and invoice.grand_total > 0:
+    effective_paid = invoice.paid_amount + invoice.credited_amount
+    if effective_paid >= invoice.grand_total and invoice.grand_total > 0:
         return SalesInvoice.Status.PAID
-    if invoice.paid_amount > 0:
+    if effective_paid > 0:
         return SalesInvoice.Status.PARTIALLY_PAID
     return SalesInvoice.Status.UNPAID
 
@@ -338,6 +346,37 @@ def recalculate_paid_amount(invoice: SalesInvoice) -> SalesInvoice:
     return invoice
 
 
+def recalculate_credited_amount(invoice: SalesInvoice) -> SalesInvoice:
+    """
+    The single place ``invoice.credited_amount`` is ever written from
+    Credit Note data: recomputed from scratch as the sum of this invoice's
+    *valid* (i.e. not against a cancelled Credit Note) adjustment amounts,
+    then ``invoice.status`` is re-derived via ``recompute_status_after_payment``
+    — the same centralized status function ``recalculate_paid_amount``
+    uses, never a second copy. Called by ``apps.credit_notes.services``
+    after recording or cancelling a Credit Note (see
+    docs/CREDIT_NOTE_MODULE.md).
+
+    Locks the invoice row for the duration so a concurrent payment or
+    credit-note operation against the same invoice can't race past this
+    one; the caller is expected to already be inside a transaction.
+    """
+    # Local import: apps.credit_notes depends on apps.sales (it FKs
+    # SalesInvoice), so importing it at module level here — the reverse
+    # direction — would be a circular import at Django's app-loading time.
+    # Identical pattern to the PaymentIn import just above.
+    from apps.credit_notes.models import CreditNote, CreditNoteAdjustment
+
+    invoice = SalesInvoice.objects.select_for_update().get(pk=invoice.pk)
+    total = CreditNoteAdjustment.objects.filter(sales_invoice=invoice).exclude(
+        credit_note__status=CreditNote.Status.CANCELLED
+    ).aggregate(total=models.Sum("adjusted_amount"))["total"] or Decimal("0.00")
+    invoice.credited_amount = round_money(total)
+    invoice.status = recompute_status_after_payment(invoice)
+    invoice.save(update_fields=["credited_amount", "status", "updated_at"])
+    return invoice
+
+
 # ---------------------------------------------------------------------------
 # Payment terms / due date
 # ---------------------------------------------------------------------------
@@ -376,7 +415,18 @@ def finalize_invoice(invoice: SalesInvoice) -> SalesInvoice:
     in a transaction since this is the moment the invoice becomes a real
     financial record — see docs/SALES_INVOICE_MODULE.md, "Future Party
     Ledger integration" for what should eventually also happen here.
+
+    Also creates one SALE stock movement per inventory-tracked line
+    (apps.inventory.services.record_sales_invoice_movements) inside the
+    same transaction — if a tracked item doesn't have enough stock and
+    negative stock isn't allowed, finalizing is rejected entirely (see
+    docs/INVENTORY_MODULE.md §Negative stock protection). Local import:
+    apps.inventory depends on apps.sales (it references SalesInvoiceItem
+    rows), so importing it at module level here — the reverse direction —
+    would be a circular import at Django's app-loading time.
     """
+    from apps.inventory.services import InventoryError, record_sales_invoice_movements
+
     if invoice.status != SalesInvoice.Status.DRAFT:
         raise InvoiceCalculationError(
             {"non_field_errors": ["Only draft invoices can be finalized."]}
@@ -388,6 +438,10 @@ def finalize_invoice(invoice: SalesInvoice) -> SalesInvoice:
         invoice.status = SalesInvoice.Status.UNPAID
         invoice.status = recompute_status_after_payment(invoice)
         invoice.save(update_fields=["status", "updated_at"])
+        try:
+            record_sales_invoice_movements(invoice)
+        except InventoryError as exc:
+            raise InvoiceCalculationError(exc.errors) from exc
     return invoice
 
 
@@ -399,7 +453,12 @@ def cancel_invoice(invoice: SalesInvoice) -> SalesInvoice:
     Payment In exists, cancelling a partially/fully paid invoice must first
     reverse or otherwise account for its payment allocations, which this
     module does not implement.
+
+    Also reverses this invoice's SALE stock movements
+    (apps.inventory.services.reverse_sales_invoice_movements).
     """
+    from apps.inventory.services import InventoryError, reverse_sales_invoice_movements
+
     if invoice.status == SalesInvoice.Status.CANCELLED:
         raise InvoiceCalculationError({"non_field_errors": ["This invoice is already cancelled."]})
     if invoice.paid_amount > 0:
@@ -410,10 +469,22 @@ def cancel_invoice(invoice: SalesInvoice) -> SalesInvoice:
                 ]
             }
         )
+    if invoice.credited_amount > 0:
+        raise InvoiceCalculationError(
+            {
+                "non_field_errors": [
+                    "This invoice has credit notes recorded against it and cannot be cancelled."
+                ]
+            }
+        )
 
     with transaction.atomic():
         invoice.status = SalesInvoice.Status.CANCELLED
         invoice.save(update_fields=["status", "updated_at"])
+        try:
+            reverse_sales_invoice_movements(invoice)
+        except InventoryError as exc:
+            raise InvoiceCalculationError(exc.errors) from exc
     return invoice
 
 

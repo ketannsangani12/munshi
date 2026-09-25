@@ -45,6 +45,9 @@ export interface ItemListItem {
   sale_price: string;
   purchase_price: string;
   gst_rate: string;
+  track_inventory: boolean;
+  current_stock: string;
+  minimum_stock_level: string;
   is_active: boolean;
 }
 
@@ -53,6 +56,8 @@ export interface Item extends ItemListItem {
   hsn_sac: string;
   opening_stock: string;
   opening_stock_rate: string;
+  /** Only meaningful once track_inventory is on — see apps.inventory. */
+  opening_stock_date: string | null;
   description: string;
   created_at: string;
   updated_at: string;
@@ -69,8 +74,11 @@ export interface ItemPayload {
   gst_rate: number;
   sale_price: number;
   purchase_price: number;
+  track_inventory: boolean;
   opening_stock: number;
   opening_stock_rate: number;
+  opening_stock_date: string | null;
+  minimum_stock_level: number;
   description: string;
   is_active: boolean;
 }
@@ -80,6 +88,7 @@ export interface ItemListParams {
   item_type?: ItemType;
   category?: number;
   is_active?: boolean;
+  track_inventory?: boolean;
   ordering?: string;
   page?: number;
   page_size?: number;

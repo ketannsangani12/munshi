@@ -27,12 +27,11 @@ so this module's own public error type isn't named after Sales), which the
 serializer's ``validate()``/``create()``/``update()`` catches and re-raises
 as ``serializers.ValidationError``.
 
-Payment Out is not implemented yet (see docs/PURCHASE_BILL_MODULE.md). This
-module deliberately stops short of a ``recalculate_paid_amount`` function —
-there's no allocation model yet to sum from — but ``paid_amount``/
-``balance_amount``/``display_status`` are already structured exactly like
-Sales Invoice's, so a future Payment Out module can add that function here
-following ``apps.sales.services.recalculate_paid_amount`` as its template.
+``recalculate_paid_amount`` is the one place ``paid_amount``/``status`` are
+ever written from payment data — called by ``apps.payments.services`` after
+paying or cancelling a Payment Out, mirroring
+``apps.sales.services.recalculate_paid_amount`` exactly (see
+docs/PAYMENT_OUT_MODULE.md).
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 from apps.companies.models import Company
@@ -162,12 +161,20 @@ def calculate_bill_totals(
 
 
 def _status_from_payment(bill: PurchaseBill) -> str:
-    """DRAFT/CANCELLED pass through unchanged; otherwise PAID/PARTIALLY_PAID/UNPAID from paid_amount."""
+    """
+    DRAFT/CANCELLED pass through unchanged; otherwise PAID/PARTIALLY_PAID/
+    UNPAID from ``paid_amount + debited_amount`` — a Debit Note reduces
+    the payable exactly like a payment does for status purposes, even
+    though it is never a payment (see docs/DEBIT_NOTE_MODULE.md). This is
+    the single centralized place either kind of reduction is considered;
+    do not duplicate this comparison elsewhere.
+    """
     if bill.status in (PurchaseBill.Status.DRAFT, PurchaseBill.Status.CANCELLED):
         return bill.status
-    if bill.paid_amount >= bill.total_amount and bill.total_amount > 0:
+    effective_paid = bill.paid_amount + bill.debited_amount
+    if effective_paid >= bill.total_amount and bill.total_amount > 0:
         return PurchaseBill.Status.PAID
-    if bill.paid_amount > 0:
+    if effective_paid > 0:
         return PurchaseBill.Status.PARTIALLY_PAID
     return PurchaseBill.Status.UNPAID
 
@@ -190,12 +197,71 @@ def display_status(bill: PurchaseBill, *, today: date | None = None) -> str:
 def recompute_status_after_payment(bill: PurchaseBill) -> str:
     """
     What ``bill.status`` (the *stored* field) should be, given its current
-    ``paid_amount``. Called by this module's own finalize step and,
-    eventually, by a future Payment Out integration after it changes
-    ``paid_amount`` — see the module docstring. Never touches DRAFT or
-    CANCELLED.
+    ``paid_amount``. Called by this module's own finalize step and by
+    ``recalculate_paid_amount`` below after Payment Out changes
+    ``paid_amount``. Never touches DRAFT or CANCELLED.
     """
     return _status_from_payment(bill)
+
+
+def recalculate_paid_amount(bill: PurchaseBill) -> PurchaseBill:
+    """
+    The single place ``bill.paid_amount`` is ever written from payment
+    data: recomputed from scratch as the sum of this bill's *valid*
+    (``PaymentOut.status == PAID``) allocation amounts, then
+    ``bill.status`` is re-derived from that fresh amount via
+    ``recompute_status_after_payment`` — never a second, independent copy
+    of the status logic. Called by ``apps.payments.services`` after paying
+    or cancelling a Payment Out (see docs/PAYMENT_OUT_MODULE.md). Mirrors
+    ``apps.sales.services.recalculate_paid_amount`` exactly.
+
+    Locks the bill row for the duration so two concurrent payment
+    operations against the same bill can't race past each other; the
+    caller is expected to already be inside a transaction.
+    """
+    # Local import: apps.payments depends on apps.purchases (it FKs
+    # PurchaseBill), so importing it at module level here — the reverse
+    # direction — would be a circular import at Django's app-loading time.
+    from apps.payments.models import PaymentOut, PaymentOutAllocation
+
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    total = PaymentOutAllocation.objects.filter(
+        purchase_bill=bill, payment__status=PaymentOut.Status.PAID
+    ).aggregate(total=models.Sum("amount"))["total"] or Decimal("0.00")
+    bill.paid_amount = round_money(total)
+    bill.status = recompute_status_after_payment(bill)
+    bill.save(update_fields=["paid_amount", "status", "updated_at"])
+    return bill
+
+
+def recalculate_debited_amount(bill: PurchaseBill) -> PurchaseBill:
+    """
+    The single place ``bill.debited_amount`` is ever written from Debit
+    Note data: recomputed from scratch as the sum of this bill's *valid*
+    (i.e. not against a cancelled Debit Note) adjustment amounts, then
+    ``bill.status`` is re-derived via ``recompute_status_after_payment`` —
+    the same centralized status function ``recalculate_paid_amount`` uses,
+    never a second copy. Called by ``apps.debit_notes.services`` after
+    recording or cancelling a Debit Note (see docs/DEBIT_NOTE_MODULE.md).
+    Mirrors ``apps.sales.services.recalculate_credited_amount`` exactly.
+
+    Locks the bill row for the duration so a concurrent payment or debit
+    note operation against the same bill can't race past this one; the
+    caller is expected to already be inside a transaction.
+    """
+    # Local import: apps.debit_notes depends on apps.purchases (it FKs
+    # PurchaseBill), so importing it at module level here — the reverse
+    # direction — would be a circular import at Django's app-loading time.
+    from apps.debit_notes.models import DebitNote, DebitNoteAdjustment
+
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    total = DebitNoteAdjustment.objects.filter(purchase_bill=bill).exclude(
+        debit_note__status=DebitNote.Status.CANCELLED
+    ).aggregate(total=models.Sum("adjusted_amount"))["total"] or Decimal("0.00")
+    bill.debited_amount = round_money(total)
+    bill.status = recompute_status_after_payment(bill)
+    bill.save(update_fields=["debited_amount", "status", "updated_at"])
+    return bill
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +299,18 @@ def finalize_bill(bill: PurchaseBill) -> PurchaseBill:
     DRAFT -> UNPAID (or immediately OVERDUE-eligible if backdated). Wrapped
     in a transaction since this is the moment the bill becomes a real
     financial record — identical to ``apps.sales.services.finalize_invoice``.
+
+    Also creates one PURCHASE stock movement per inventory-tracked line
+    (apps.inventory.services.record_purchase_bill_movements) inside the
+    same transaction, so the bill's own status change and its inventory
+    effect succeed or fail together (docs/INVENTORY_MODULE.md §Transaction
+    safety). Local import: apps.inventory depends on apps.purchases (it
+    references PurchaseBillItem rows), so importing it at module level
+    here — the reverse direction — would be a circular import at Django's
+    app-loading time.
     """
+    from apps.inventory.services import InventoryError, record_purchase_bill_movements
+
     if bill.status != PurchaseBill.Status.DRAFT:
         raise PurchaseBillCalculationError(
             {"non_field_errors": ["Only draft bills can be finalized."]}
@@ -245,6 +322,10 @@ def finalize_bill(bill: PurchaseBill) -> PurchaseBill:
         bill.status = PurchaseBill.Status.UNPAID
         bill.status = recompute_status_after_payment(bill)
         bill.save(update_fields=["status", "updated_at"])
+        try:
+            record_purchase_bill_movements(bill)
+        except InventoryError as exc:
+            raise PurchaseBillCalculationError(exc.errors) from exc
     return bill
 
 
@@ -256,7 +337,15 @@ def cancel_bill(bill: PurchaseBill) -> PurchaseBill:
     reverse or otherwise account for its payment allocations, which this
     module does not implement (identical placeholder guard to
     ``apps.sales.services.cancel_invoice``).
+
+    Also reverses this bill's PURCHASE stock movements
+    (apps.inventory.services.reverse_purchase_bill_movements) — if that
+    reversal would take a tracked item negative (it was already sold on)
+    and negative stock isn't allowed, the whole cancellation is rejected,
+    same as every other validation here.
     """
+    from apps.inventory.services import InventoryError, reverse_purchase_bill_movements
+
     if bill.status == PurchaseBill.Status.CANCELLED:
         raise PurchaseBillCalculationError(
             {"non_field_errors": ["This bill is already cancelled."]}
@@ -269,10 +358,22 @@ def cancel_bill(bill: PurchaseBill) -> PurchaseBill:
                 ]
             }
         )
+    if bill.debited_amount > 0:
+        raise PurchaseBillCalculationError(
+            {
+                "non_field_errors": [
+                    "This bill has debit notes recorded against it and cannot be cancelled."
+                ]
+            }
+        )
 
     with transaction.atomic():
         bill.status = PurchaseBill.Status.CANCELLED
         bill.save(update_fields=["status", "updated_at"])
+        try:
+            reverse_purchase_bill_movements(bill)
+        except InventoryError as exc:
+            raise PurchaseBillCalculationError(exc.errors) from exc
     return bill
 
 

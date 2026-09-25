@@ -10,6 +10,14 @@ server-side from the authenticated user (see apps.items.views).
 ``category``/``unit`` on the item write serializer are re-scoped to the
 current company in ``__init__`` so a client can never attach an item to
 another company's category or unit by guessing its id (IDOR).
+
+``current_stock`` is deliberately absent from ``ITEM_WRITABLE_FIELDS`` —
+it's a cache of the ``apps.inventory`` movement ledger, never directly
+editable (see that field's docstring on the model). ``ItemCreateUpdateSerializer``
+calls ``apps.inventory.services.set_opening_stock`` after every save where
+``track_inventory`` is on, so opening-stock changes always go through that
+service's own safety checks (see docs/INVENTORY_MODULE.md) rather than
+silently writing ``opening_stock`` with no ledger effect.
 """
 
 from typing import Any
@@ -114,8 +122,11 @@ ITEM_WRITABLE_FIELDS = [
     "gst_rate",
     "sale_price",
     "purchase_price",
+    "track_inventory",
     "opening_stock",
     "opening_stock_rate",
+    "opening_stock_date",
+    "minimum_stock_level",
     "description",
     "is_active",
 ]
@@ -143,6 +154,9 @@ class ItemListSerializer(serializers.ModelSerializer):
             "sale_price",
             "purchase_price",
             "gst_rate",
+            "track_inventory",
+            "current_stock",
+            "minimum_stock_level",
             "is_active",
         ]
         read_only_fields = fields
@@ -171,8 +185,12 @@ class ItemDetailSerializer(serializers.ModelSerializer):
             "gst_rate",
             "sale_price",
             "purchase_price",
+            "track_inventory",
             "opening_stock",
             "opening_stock_rate",
+            "opening_stock_date",
+            "minimum_stock_level",
+            "current_stock",
             "description",
             "is_active",
             "created_at",
@@ -213,6 +231,7 @@ class ItemCreateUpdateSerializer(serializers.ModelSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         self._validate_item_code_unique(attrs)
         self._validate_service_item_has_no_opening_stock(attrs)
+        self._validate_service_item_does_not_track_inventory(attrs)
         return attrs
 
     def _validate_item_code_unique(self, attrs: dict[str, Any]) -> None:
@@ -240,6 +259,55 @@ class ItemCreateUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"opening_stock": ["Service items cannot have opening stock."]}
             )
+
+    def _validate_service_item_does_not_track_inventory(self, attrs: dict[str, Any]) -> None:
+        item_type = attrs.get("item_type", getattr(self.instance, "item_type", None))
+        if item_type != Item.ItemType.SERVICE:
+            return
+
+        track_inventory = attrs.get(
+            "track_inventory", getattr(self.instance, "track_inventory", False)
+        )
+        if track_inventory:
+            raise serializers.ValidationError(
+                {"track_inventory": ["Service items cannot track inventory."]}
+            )
+
+    def create(self, validated_data: dict[str, Any]) -> Item:
+        item = super().create(validated_data)
+        self._sync_opening_stock(item)
+        return item
+
+    def update(self, instance: Item, validated_data: dict[str, Any]) -> Item:
+        item = super().update(instance, validated_data)
+        self._sync_opening_stock(item)
+        return item
+
+    def _sync_opening_stock(self, item: Item) -> None:
+        """
+        Whenever the item tracks inventory, hand ``opening_stock``/
+        ``opening_stock_date`` to ``apps.inventory.services.set_opening_stock``
+        so the OPENING_STOCK movement (and cached ``current_stock``) stay
+        consistent with it — that service is the one place allowed to
+        decide whether the change is safe (see its own docstring) or must
+        be rejected in favor of a Stock Adjustment.
+        """
+        if not item.track_inventory:
+            return
+
+        from apps.inventory.services import InventoryError, set_opening_stock
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        try:
+            set_opening_stock(
+                item,
+                quantity=item.opening_stock,
+                as_of_date=item.opening_stock_date,
+                created_by=user,
+            )
+        except InventoryError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
 
     def to_representation(self, instance: Item) -> dict:
         return ItemDetailSerializer(instance, context=self.context).data

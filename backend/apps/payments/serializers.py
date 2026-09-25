@@ -19,10 +19,11 @@ from typing import Any
 from rest_framework import serializers
 
 from apps.parties.models import Party
+from apps.purchases.models import PurchaseBill
 from apps.sales.models import SalesInvoice
 
 from . import services
-from .models import PaymentIn, PaymentInAllocation
+from .models import PaymentIn, PaymentInAllocation, PaymentOut, PaymentOutAllocation
 
 # ---------------------------------------------------------------------------
 # Read-only party/invoice summaries embedded in payment responses
@@ -218,3 +219,184 @@ class PaymentInCreateUpdateSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: PaymentIn) -> dict:
         return PaymentInDetailSerializer(instance, context=self.context).data
+
+
+# ---------------------------------------------------------------------------
+# Payment Out — parallel mirror of everything above, against PurchaseBill.
+# ``PaymentPartySerializer`` above is reused as-is (a supplier's contact
+# fields are identical in shape to a customer's).
+# ---------------------------------------------------------------------------
+
+
+class AllocationPurchaseBillSerializer(serializers.ModelSerializer):
+    """Lean purchase bill summary embedded in an allocation row — not the full bill detail."""
+
+    class Meta:
+        model = PurchaseBill
+        fields = ["id", "bill_number", "bill_date", "due_date", "total_amount"]
+        read_only_fields = fields
+
+
+class PaymentOutAllocationSerializer(serializers.ModelSerializer):
+    """Read-only representation of one allocation row, for payment detail/list responses."""
+
+    purchase_bill = AllocationPurchaseBillSerializer(read_only=True)
+
+    class Meta:
+        model = PaymentOutAllocation
+        fields = ["id", "purchase_bill", "amount"]
+        read_only_fields = fields
+
+
+class OutAllocationInputSerializer(serializers.Serializer):
+    """
+    One allocation's *input*. Not a ModelSerializer — allocations are
+    never created directly from this; see
+    ``PaymentOutCreateUpdateSerializer._build_allocations`` /
+    ``apps.payments.services.validate_out_allocations``.
+    """
+
+    purchase_bill = serializers.PrimaryKeyRelatedField(queryset=PurchaseBill.objects.none())
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class PaymentOutListSerializer(serializers.ModelSerializer):
+    """Lean representation for the payment table."""
+
+    party_name = serializers.CharField(source="party.name", read_only=True)
+    allocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    unallocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = PaymentOut
+        fields = [
+            "id",
+            "payment_number",
+            "payment_date",
+            "party",
+            "party_name",
+            "amount",
+            "allocated_amount",
+            "unallocated_amount",
+            "payment_mode",
+            "reference_number",
+            "status",
+        ]
+        read_only_fields = fields
+
+
+class PaymentOutDetailSerializer(serializers.ModelSerializer):
+    """Full representation for the payment detail page, print view, and PDF."""
+
+    party = PaymentPartySerializer(read_only=True)
+    allocations = PaymentOutAllocationSerializer(many=True, read_only=True)
+    allocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    unallocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    created_by_name = serializers.CharField(source="created_by.name", read_only=True, default="")
+
+    class Meta:
+        model = PaymentOut
+        fields = [
+            "id",
+            "payment_number",
+            "party",
+            "payment_date",
+            "amount",
+            "payment_mode",
+            "reference_number",
+            "notes",
+            "status",
+            "allocated_amount",
+            "unallocated_amount",
+            "allocations",
+            "created_by_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class PaymentOutCreateUpdateSerializer(serializers.ModelSerializer):
+    """
+    Validates create/update payloads. ``company``/``payment_number``/
+    ``created_by``/``status``/every allocation's derived state are never
+    accepted here. Response reuses ``PaymentOutDetailSerializer`` so
+    callers always get the full, recalculated object back.
+    """
+
+    allocations = OutAllocationInputSerializer(many=True, required=False, default=list)
+
+    class Meta:
+        model = PaymentOut
+        fields = [
+            "party",
+            "payment_date",
+            "amount",
+            "payment_mode",
+            "reference_number",
+            "notes",
+            "allocations",
+        ]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        company = getattr(getattr(request, "user", None), "company", None)
+        if company is not None:
+            self.fields["party"].queryset = Party.objects.filter(
+                company=company,
+                is_active=True,
+                party_type__in=[Party.PartyType.SUPPLIER, Party.PartyType.BOTH],
+            )
+            self.fields["allocations"].child.fields[
+                "purchase_bill"
+            ].queryset = PurchaseBill.objects.filter(company=company)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if self.instance is not None and "allocations" not in self.initial_data:
+            raise serializers.ValidationError(
+                {"allocations": ["This field is required when updating a payment."]}
+            )
+        if self.instance is not None and not self.instance.is_editable:
+            raise serializers.ValidationError(
+                {
+                    "non_field_errors": [
+                        "Only draft payments can be edited. Cancel this payment and record a "
+                        "new one instead."
+                    ]
+                }
+            )
+        return attrs
+
+    def _build_allocations(self, allocations_data: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {"purchase_bill": entry["purchase_bill"], "amount": entry["amount"]}
+            for entry in allocations_data
+        ]
+
+    def create(self, validated_data: dict[str, Any]) -> PaymentOut:
+        allocations_data = validated_data.pop("allocations")
+        request = self.context["request"]
+        try:
+            return services.create_payment_out(
+                company=request.user.company,
+                created_by=request.user,
+                allocations=self._build_allocations(allocations_data),
+                **validated_data,
+            )
+        except services.PaymentValidationError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
+
+    def update(self, instance: PaymentOut, validated_data: dict[str, Any]) -> PaymentOut:
+        allocations_data = validated_data.pop("allocations")
+        try:
+            return services.update_payment_out(
+                instance,
+                allocations=self._build_allocations(allocations_data),
+                **validated_data,
+            )
+        except services.PaymentValidationError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
+
+    def to_representation(self, instance: PaymentOut) -> dict:
+        return PaymentOutDetailSerializer(instance, context=self.context).data

@@ -29,9 +29,11 @@ class ItemAdmin(admin.ModelAdmin):
         "category",
         "unit",
         "sale_price",
+        "track_inventory",
+        "current_stock",
         "is_active",
     ]
-    list_filter = ["item_type", "is_active", "company", "category"]
+    list_filter = ["item_type", "track_inventory", "is_active", "company", "category"]
     search_fields = ["name", "item_code", "hsn_sac"]
-    readonly_fields = ["created_at", "updated_at"]
+    readonly_fields = ["created_at", "updated_at", "current_stock"]
     autocomplete_fields = ["category", "unit"]

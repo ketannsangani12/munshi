@@ -21,6 +21,8 @@ export interface SalesInvoiceListItem {
   party_name: string;
   grand_total: string;
   paid_amount: string;
+  /** Sum of valid Credit Note adjustments against this invoice — see docs/CREDIT_NOTE_MODULE.md. */
+  credited_amount: string;
   balance_amount: string;
   status: InvoiceStatus;
 }
@@ -36,6 +38,7 @@ export interface OutstandingInvoice {
   due_date: string;
   grand_total: string;
   paid_amount: string;
+  credited_amount: string;
   balance_amount: string;
   status: InvoiceStatus;
 }
@@ -115,6 +118,7 @@ export interface SalesInvoice {
   tax_amount: string;
   grand_total: string;
   paid_amount: string;
+  credited_amount: string;
   balance_amount: string;
   status: InvoiceStatus;
   notes: string;

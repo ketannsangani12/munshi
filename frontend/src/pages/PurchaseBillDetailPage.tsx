@@ -367,6 +367,12 @@ export default function PurchaseBillDetailPage() {
               <span className="text-muted-foreground">Paid Amount</span>
               <span>{formatCurrency(bill.paid_amount)}</span>
             </div>
+            {Number(bill.debited_amount) > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Debit Notes</span>
+                <span>{formatCurrency(bill.debited_amount)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-base font-semibold">
               <span>Balance Due</span>
               <span>{formatCurrency(bill.balance_amount)}</span>

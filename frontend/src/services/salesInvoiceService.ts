@@ -7,6 +7,7 @@ import type {
   SalesInvoiceListParams,
   SalesInvoicePayload,
 } from "@/types/sales";
+import type { CreditableInvoice } from "@/types/creditNote";
 
 /** GET /api/sales/invoices/ */
 export async function listInvoices(
@@ -32,6 +33,19 @@ export async function getInvoice(id: number): Promise<SalesInvoice> {
  */
 export async function getOutstandingInvoices(partyId: number): Promise<OutstandingInvoice[]> {
   const { data } = await apiClient.get<OutstandingInvoice[]>("/sales/invoices/outstanding/", {
+    params: { party: partyId },
+  });
+  return data;
+}
+
+/**
+ * GET /api/sales/invoices/creditable/?party={id} — finalized, non-cancelled
+ * invoices for a customer that a new Credit Note may be created against
+ * (deliberately includes fully-paid invoices — see the backend view's
+ * docstring). Used by the Credit Note form's Sales Invoice selector.
+ */
+export async function getCreditableInvoices(partyId: number): Promise<CreditableInvoice[]> {
+  const { data } = await apiClient.get<CreditableInvoice[]>("/sales/invoices/creditable/", {
     params: { party: partyId },
   });
   return data;

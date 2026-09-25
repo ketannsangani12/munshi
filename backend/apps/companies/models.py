@@ -46,6 +46,31 @@ class Company(TimeStampedModel):
     # apps.purchases.services.generate_bill_number.
     purchase_bill_prefix = models.CharField(max_length=10, default="PB-")
 
+    # Configurable Payment Out number prefix (e.g. "PO-"). See
+    # apps.payments.services.generate_payment_out_number.
+    payment_out_prefix = models.CharField(max_length=10, default="PO-")
+
+    # Configurable Expense number prefix (e.g. "EXP-"). See
+    # apps.expenses.services.generate_expense_number.
+    expense_prefix = models.CharField(max_length=10, default="EXP-")
+
+    # Configurable Credit Note number prefix (e.g. "CN-"). See
+    # apps.credit_notes.services.generate_credit_note_number.
+    credit_note_prefix = models.CharField(max_length=10, default="CN-")
+
+    # Configurable Debit Note number prefix (e.g. "DN-"). See
+    # apps.debit_notes.services.generate_debit_note_number.
+    debit_note_prefix = models.CharField(max_length=10, default="DN-")
+
+    # Configurable Stock Adjustment number prefix (e.g. "SA-"). See
+    # apps.inventory.services.generate_adjustment_number.
+    stock_adjustment_prefix = models.CharField(max_length=10, default="SA-")
+
+    # When False (the default), a Sales Invoice/Debit Note/Stock Adjustment
+    # that would drive an inventory-tracked item's stock below zero is
+    # rejected — see apps.inventory.services.validate_stock_availability.
+    allow_negative_stock = models.BooleanField(default=False)
+
     class Meta:
         db_table = "companies"
         verbose_name = "company"

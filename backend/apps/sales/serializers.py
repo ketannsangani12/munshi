@@ -141,6 +141,7 @@ class SalesInvoiceListSerializer(serializers.ModelSerializer):
             "party_name",
             "grand_total",
             "paid_amount",
+            "credited_amount",
             "balance_amount",
             "status",
         ]
@@ -169,6 +170,38 @@ class OutstandingInvoiceSerializer(serializers.ModelSerializer):
             "due_date",
             "grand_total",
             "paid_amount",
+            "credited_amount",
+            "balance_amount",
+            "status",
+        ]
+        read_only_fields = fields
+
+    def get_status(self, invoice: SalesInvoice) -> str:
+        return services.display_status(invoice)
+
+
+class CreditableInvoiceSerializer(serializers.ModelSerializer):
+    """
+    Lean shape for ``GET /api/sales/invoices/creditable/`` — the Credit
+    Note form's Sales Invoice selector and its "Invoice Information" panel
+    (original total, paid, existing credit notes, outstanding). Mirrors
+    ``OutstandingInvoiceSerializer`` but deliberately includes fully-paid
+    invoices too — see the view's own docstring.
+    """
+
+    balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SalesInvoice
+        fields = [
+            "id",
+            "invoice_number",
+            "invoice_date",
+            "due_date",
+            "grand_total",
+            "paid_amount",
+            "credited_amount",
             "balance_amount",
             "status",
         ]
@@ -211,6 +244,7 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
             "tax_amount",
             "grand_total",
             "paid_amount",
+            "credited_amount",
             "balance_amount",
             "status",
             "notes",
