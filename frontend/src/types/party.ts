@@ -81,7 +81,8 @@ export interface PartyPayload {
 
 export interface PartyListParams {
   search?: string;
-  party_type?: PartyType;
+  /** Comma-separated to match several types in one request, e.g. "CUSTOMER,BOTH". */
+  party_type?: string;
   is_active?: boolean;
   ordering?: string;
   page?: number;

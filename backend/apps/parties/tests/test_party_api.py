@@ -441,6 +441,12 @@ class PartyFilteringTests(PartyApiTestCase):
         names = {row["name"] for row in response.data["results"]}
         self.assertEqual(names, {"XYZ Textiles"})
 
+    def test_filter_by_party_type_accepts_comma_separated_values(self) -> None:
+        response = self.client.get(self.list_url(), {"party_type": "SUPPLIER,BOTH"})
+
+        names = {row["name"] for row in response.data["results"]}
+        self.assertEqual(names, {"XYZ Textiles", "PQR Traders"})
+
     def test_filter_by_active_status(self) -> None:
         response = self.client.get(self.list_url(), {"is_active": "false"})
 

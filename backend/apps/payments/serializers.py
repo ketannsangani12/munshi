@@ -18,6 +18,9 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.banking import services as banking_services
+from apps.banking.models import BankAccount
+from apps.banking.serializers import BankAccountBriefSerializer
 from apps.parties.models import Party
 from apps.purchases.models import PurchaseBill
 from apps.sales.models import SalesInvoice
@@ -108,6 +111,7 @@ class PaymentInDetailSerializer(serializers.ModelSerializer):
     """Full representation for the payment detail page, print view, and PDF."""
 
     party = PaymentPartySerializer(read_only=True)
+    bank_account = BankAccountBriefSerializer(read_only=True)
     allocations = PaymentInAllocationSerializer(many=True, read_only=True)
     allocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     unallocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
@@ -122,6 +126,7 @@ class PaymentInDetailSerializer(serializers.ModelSerializer):
             "payment_date",
             "amount",
             "payment_mode",
+            "bank_account",
             "reference_number",
             "notes",
             "status",
@@ -145,6 +150,9 @@ class PaymentInCreateUpdateSerializer(serializers.ModelSerializer):
     """
 
     allocations = AllocationInputSerializer(many=True, required=False, default=list)
+    bank_account = serializers.PrimaryKeyRelatedField(
+        queryset=BankAccount.objects.none(), required=False, allow_null=True
+    )
 
     class Meta:
         model = PaymentIn
@@ -153,6 +161,7 @@ class PaymentInCreateUpdateSerializer(serializers.ModelSerializer):
             "payment_date",
             "amount",
             "payment_mode",
+            "bank_account",
             "reference_number",
             "notes",
             "allocations",
@@ -172,6 +181,17 @@ class PaymentInCreateUpdateSerializer(serializers.ModelSerializer):
                 "invoice"
             ].queryset = SalesInvoice.objects.filter(company=company)
 
+            account_queryset = BankAccount.objects.filter(company=company, is_active=True)
+            # A payment already pointing at an account that's since been
+            # deactivated must still be able to re-save its OTHER fields
+            # without that now-inactive account failing validation here —
+            # same widening as ExpenseCreateUpdateSerializer's category field.
+            if self.instance is not None and self.instance.bank_account_id:
+                account_queryset = account_queryset | BankAccount.objects.filter(
+                    pk=self.instance.bank_account_id, company=company
+                )
+            self.fields["bank_account"].queryset = account_queryset
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if self.instance is not None and "allocations" not in self.initial_data:
             raise serializers.ValidationError(
@@ -186,6 +206,19 @@ class PaymentInCreateUpdateSerializer(serializers.ModelSerializer):
                     ]
                 }
             )
+
+        request = self.context["request"]
+        payment_mode = attrs.get("payment_mode", getattr(self.instance, "payment_mode", None))
+        bank_account = attrs.get(
+            "bank_account", getattr(self.instance, "bank_account", None) if self.instance else None
+        )
+        try:
+            banking_services.validate_transaction_account(
+                account=bank_account, company=request.user.company, payment_mode=payment_mode
+            )
+        except banking_services.BankingValidationError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
+
         return attrs
 
     def _build_allocations(self, allocations_data: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -289,6 +322,7 @@ class PaymentOutDetailSerializer(serializers.ModelSerializer):
     """Full representation for the payment detail page, print view, and PDF."""
 
     party = PaymentPartySerializer(read_only=True)
+    bank_account = BankAccountBriefSerializer(read_only=True)
     allocations = PaymentOutAllocationSerializer(many=True, read_only=True)
     allocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     unallocated_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
@@ -303,6 +337,7 @@ class PaymentOutDetailSerializer(serializers.ModelSerializer):
             "payment_date",
             "amount",
             "payment_mode",
+            "bank_account",
             "reference_number",
             "notes",
             "status",
@@ -325,6 +360,9 @@ class PaymentOutCreateUpdateSerializer(serializers.ModelSerializer):
     """
 
     allocations = OutAllocationInputSerializer(many=True, required=False, default=list)
+    bank_account = serializers.PrimaryKeyRelatedField(
+        queryset=BankAccount.objects.none(), required=False, allow_null=True
+    )
 
     class Meta:
         model = PaymentOut
@@ -333,6 +371,7 @@ class PaymentOutCreateUpdateSerializer(serializers.ModelSerializer):
             "payment_date",
             "amount",
             "payment_mode",
+            "bank_account",
             "reference_number",
             "notes",
             "allocations",
@@ -352,6 +391,13 @@ class PaymentOutCreateUpdateSerializer(serializers.ModelSerializer):
                 "purchase_bill"
             ].queryset = PurchaseBill.objects.filter(company=company)
 
+            account_queryset = BankAccount.objects.filter(company=company, is_active=True)
+            if self.instance is not None and self.instance.bank_account_id:
+                account_queryset = account_queryset | BankAccount.objects.filter(
+                    pk=self.instance.bank_account_id, company=company
+                )
+            self.fields["bank_account"].queryset = account_queryset
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if self.instance is not None and "allocations" not in self.initial_data:
             raise serializers.ValidationError(
@@ -366,6 +412,19 @@ class PaymentOutCreateUpdateSerializer(serializers.ModelSerializer):
                     ]
                 }
             )
+
+        request = self.context["request"]
+        payment_mode = attrs.get("payment_mode", getattr(self.instance, "payment_mode", None))
+        bank_account = attrs.get(
+            "bank_account", getattr(self.instance, "bank_account", None) if self.instance else None
+        )
+        try:
+            banking_services.validate_transaction_account(
+                account=bank_account, company=request.user.company, payment_mode=payment_mode
+            )
+        except banking_services.BankingValidationError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
+
         return attrs
 
     def _build_allocations(self, allocations_data: list[dict[str, Any]]) -> list[dict[str, Any]]:

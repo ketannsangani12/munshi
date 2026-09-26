@@ -120,6 +120,16 @@ class Expense(TimeStampedModel):
     payment_mode = models.CharField(
         max_length=10, choices=PaymentIn.PaymentMode.choices, default=PaymentIn.PaymentMode.CASH
     )
+    # Which bank/cash account this expense was paid from — same nullable-
+    # for-backward-compatibility convention as
+    # apps.payments.models.PaymentIn.bank_account (see that field's comment).
+    bank_account = models.ForeignKey(
+        "banking.BankAccount",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="expenses",
+    )
 
     # --- Amount / GST -------------------------------------------------------
     # ``amount`` is the user-entered base (pre-tax) value. ``gst_applicable``

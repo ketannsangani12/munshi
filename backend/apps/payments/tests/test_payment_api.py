@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.banking.models import BankAccount
 from apps.companies.models import Company
 from apps.items.models import Item, ItemCategory, Unit
 from apps.parties.models import Party
@@ -60,6 +61,18 @@ class PaymentInApiTestCase(APITestCase):
             category=self.category,
             unit=self.unit,
             sale_price=Decimal("50.00"),
+        )
+
+        self.cash_account = BankAccount.objects.create(
+            company=self.company, account_name="Cash in Hand", account_type=BankAccount.AccountType.CASH
+        )
+        self.bank_account = BankAccount.objects.create(
+            company=self.company,
+            account_name="HDFC Current Account",
+            account_type=BankAccount.AccountType.BANK,
+            bank_name="HDFC Bank",
+            account_number="123456789012",
+            ifsc_code="HDFC0000123",
         )
 
         self.today = timezone.localdate()
@@ -131,6 +144,7 @@ class PaymentInApiTestCase(APITestCase):
             "payment_date": self.today.isoformat(),
             "amount": "20000.00",
             "payment_mode": PaymentIn.PaymentMode.CASH,
+            "bank_account": self.cash_account.id,
             "reference_number": "",
             "notes": "",
             "allocations": [{"invoice": self.invoice.id, "amount": "20000.00"}],
@@ -334,7 +348,7 @@ class PaymentListFilterTests(PaymentInApiTestCase):
         self.assertEqual(response.data["results"][0]["id"], received["id"])
 
     def test_filter_by_payment_mode(self) -> None:
-        self.create_payment(payment_mode="UPI", allocations=[])
+        self.create_payment(payment_mode="UPI", bank_account=self.bank_account.id, allocations=[])
         self.create_payment(payment_mode="CASH", allocations=[])
 
         response = self.client.get(self.list_url(), {"payment_mode": "UPI"})
@@ -393,3 +407,84 @@ class PaymentPDFTests(PaymentInApiTestCase):
         self.client.force_authenticate(user=self.other_user)
         response = self.client.get(self.pdf_url(data["id"]))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class BankAccountIntegrationTests(PaymentInApiTestCase):
+    """Banking Phase 1 — Payment In's bank_account field (spec §12/§13/§14/§63)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from apps.banking.models import BankAccount
+
+        self.inactive_account = BankAccount.objects.create(
+            company=self.company,
+            account_name="Closed Account",
+            account_type=BankAccount.AccountType.BANK,
+            is_active=False,
+        )
+        self.other_company_account = BankAccount.objects.create(
+            company=self.other_company, account_name="Other Co Account", account_type="BANK"
+        )
+
+    def test_bank_transfer_requires_an_account(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=None)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("bank_account", response.data["error"]["details"])
+
+    def test_cash_payment_accepts_cash_account(self) -> None:
+        data = self.create_payment(payment_mode="CASH", bank_account=self.cash_account.id)
+        self.assertEqual(data["bank_account"]["id"], self.cash_account.id)
+
+    def test_cash_payment_mode_rejects_bank_account(self) -> None:
+        payload = self.valid_payload(payment_mode="CASH", bank_account=self.bank_account.id)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("bank_account", response.data["error"]["details"])
+
+    def test_inactive_account_cannot_be_selected(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=self.inactive_account.id)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_other_companys_account_cannot_be_selected(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=self.other_company_account.id)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_receiving_payment_increases_account_balance(self) -> None:
+        from apps.banking import services as banking_services
+
+        data = self.create_payment(
+            payment_mode="BANK", bank_account=self.bank_account.id, allocations=[]
+        )
+        self.client.post(self.receive_url(data["id"]))
+        self.assertEqual(
+            banking_services.get_account_balance(self.bank_account), Decimal("20000.00")
+        )
+
+    def test_existing_payment_without_account_does_not_affect_any_balance(self) -> None:
+        """Backward compatibility (spec §53/§55): a NULL bank_account never moves any balance."""
+        from apps.banking import services as banking_services
+        from apps.payments import services as payment_services
+        from apps.payments.models import PaymentIn
+
+        legacy_payment = payment_services.create_payment_in(
+            company=self.company,
+            created_by=self.user,
+            party=self.customer,
+            payment_date=self.today,
+            amount=Decimal("15000.00"),
+            payment_mode=PaymentIn.PaymentMode.CASH,
+            bank_account=None,
+            reference_number="",
+            notes="",
+            allocations=[],
+        )
+        payment_services.receive_payment_in(legacy_payment)
+        self.assertIsNone(legacy_payment.bank_account_id)
+        self.assertEqual(banking_services.get_account_balance(self.cash_account), Decimal("0.00"))
+
+        response = self.client.get(self.detail_url(legacy_payment.id))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["bank_account"])

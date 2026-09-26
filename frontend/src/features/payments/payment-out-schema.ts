@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { modeRequiresAccount } from "@/types/bankAccount";
 import type { PaymentOutPayload } from "@/types/payment";
 
 /** A positive number field, paired with ``{ valueAsNumber: true }`` on the register() call. */
@@ -46,6 +47,7 @@ export const paymentOutSchema = z
     party: z.number().int().positive("Select a supplier."),
     payment_date: z.string().min(1, "Payment date is required."),
     payment_mode: z.enum(["CASH", "BANK", "UPI", "CHEQUE", "OTHER"]),
+    bank_account: z.number().int().nonnegative(),
     amount: positiveNumber("Amount must be greater than zero."),
     reference_number: z.string().max(100),
     notes: z.string(),
@@ -57,7 +59,11 @@ export const paymentOutSchema = z
       return totalAllocated <= data.amount;
     },
     { message: "Total allocation cannot exceed the payment amount.", path: ["allocations"] },
-  );
+  )
+  .refine((data) => data.bank_account > 0 || !modeRequiresAccount(data.payment_mode), {
+    message: "Select the bank/cash account this payment mode affects.",
+    path: ["bank_account"],
+  });
 
 export type PaymentOutFormValues = z.infer<typeof paymentOutSchema>;
 export type PurchaseBillAllocationRowFormValues = PaymentOutFormValues["allocations"][number];
@@ -66,6 +72,7 @@ export const PAYMENT_OUT_FORM_DEFAULTS: PaymentOutFormValues = {
   party: 0,
   payment_date: "",
   payment_mode: "CASH",
+  bank_account: 0,
   amount: 0,
   reference_number: "",
   notes: "",
@@ -79,6 +86,7 @@ export function toPaymentOutPayload(values: PaymentOutFormValues): PaymentOutPay
     payment_date: values.payment_date,
     amount: values.amount,
     payment_mode: values.payment_mode,
+    bank_account: values.bank_account || null,
     reference_number: values.reference_number,
     notes: values.notes,
     allocations: values.allocations

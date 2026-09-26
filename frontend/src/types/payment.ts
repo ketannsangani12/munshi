@@ -1,3 +1,5 @@
+import type { BankAccountBrief } from "./bankAccount";
+
 /** Mirrors apps.payments.models.PaymentIn.Status. */
 export type PaymentInStatus = "DRAFT" | "RECEIVED" | "CANCELLED";
 
@@ -50,6 +52,8 @@ export interface PaymentIn {
   payment_date: string;
   amount: string;
   payment_mode: PaymentMode;
+  /** Which bank/cash account received this payment — null for pre-Banking-module records or non-account modes. */
+  bank_account: BankAccountBrief | null;
   reference_number: string;
   notes: string;
   status: PaymentInStatus;
@@ -73,6 +77,7 @@ export interface PaymentInPayload {
   payment_date: string;
   amount: number;
   payment_mode: PaymentMode;
+  bank_account: number | null;
   reference_number: string;
   notes: string;
   allocations: PaymentAllocationPayload[];
@@ -149,6 +154,7 @@ export interface PaymentOut {
   payment_date: string;
   amount: string;
   payment_mode: PaymentMode;
+  bank_account: BankAccountBrief | null;
   reference_number: string;
   notes: string;
   status: PaymentOutStatus;
@@ -172,6 +178,7 @@ export interface PaymentOutPayload {
   payment_date: string;
   amount: number;
   payment_mode: PaymentMode;
+  bank_account: number | null;
   reference_number: string;
   notes: string;
   allocations: PurchaseBillAllocationPayload[];

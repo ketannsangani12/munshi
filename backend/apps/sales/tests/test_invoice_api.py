@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.banking.models import BankAccount
 from apps.companies.models import Company
 from apps.items.models import Item, ItemCategory, Unit
 from apps.parties.models import Party
@@ -61,6 +62,10 @@ class SalesInvoiceApiTestCase(APITestCase):
             item_type=Item.ItemType.PRODUCT,
             category=ItemCategory.objects.get(company=self.other_company, name="Other"),
             unit=Unit.objects.get(company=self.other_company, name="Piece"),
+        )
+
+        self.cash_account = BankAccount.objects.create(
+            company=self.company, account_name="Cash in Hand", account_type=BankAccount.AccountType.CASH
         )
 
         # Company.save() seeds the standard 1/30/60/90-day terms (30 = default)
@@ -771,6 +776,7 @@ class PaymentHistoryTests(SalesInvoiceApiTestCase):
             "payment_date": timezone.localdate().isoformat(),
             "amount": amount,
             "payment_mode": PaymentIn.PaymentMode.CASH,
+            "bank_account": self.cash_account.id,
             "reference_number": "",
             "notes": "",
             "allocations": [{"invoice": invoice_id, "amount": amount}],
@@ -841,6 +847,7 @@ class PaymentHistoryTests(SalesInvoiceApiTestCase):
             "payment_date": timezone.localdate().isoformat(),
             "amount": "500.00",
             "payment_mode": PaymentIn.PaymentMode.CASH,
+            "bank_account": self.cash_account.id,
             "reference_number": "",
             "notes": "",
             "allocations": [{"invoice": draft_target["id"], "amount": "500.00"}],

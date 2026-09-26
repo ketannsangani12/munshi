@@ -5,10 +5,7 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PageHeader } from "@/components/common/PageHeader";
-import {
-  toExpensePayload,
-  type ExpenseFormValues,
-} from "@/features/expenses/expense-schema";
+import { toExpensePayload, type ExpenseFormValues } from "@/features/expenses/expense-schema";
 import { ExpenseForm, type ExpenseSubmitAction } from "@/features/expenses/ExpenseForm";
 import { toApiError } from "@/services/apiClient";
 import { getExpense, recordExpense, updateExpense } from "@/services/expenseService";
@@ -21,6 +18,7 @@ function expenseToFormValues(expense: Expense): ExpenseFormValues {
     party: expense.party?.id ?? 0,
     description: expense.description,
     payment_mode: expense.payment_mode,
+    bank_account: expense.bank_account?.id ?? 0,
     gst_applicable: expense.gst_applicable,
     tax_mode: expense.tax_mode,
     gst_rate: Number(expense.gst_rate),

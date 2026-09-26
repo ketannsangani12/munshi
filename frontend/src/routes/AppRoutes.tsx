@@ -1,6 +1,10 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { AppLayout } from "@/components/layout/AppLayout";
+import BankAccountDetailPage from "@/pages/BankAccountDetailPage";
+import BankAccountEditPage from "@/pages/BankAccountEditPage";
+import BankAccountNewPage from "@/pages/BankAccountNewPage";
+import BankAccountsPage from "@/pages/BankAccountsPage";
 import CreditNoteDetailPage from "@/pages/CreditNoteDetailPage";
 import CreditNoteEditPage from "@/pages/CreditNoteEditPage";
 import CreditNoteNewPage from "@/pages/CreditNoteNewPage";
@@ -120,6 +124,10 @@ export function AppRoutes() {
           <Route path="/expenses/new" element={<ExpenseNewPage />} />
           <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
           <Route path="/expenses/:id/edit" element={<ExpenseEditPage />} />
+          <Route path="/banking/accounts" element={<BankAccountsPage />} />
+          <Route path="/banking/accounts/new" element={<BankAccountNewPage />} />
+          <Route path="/banking/accounts/:id" element={<BankAccountDetailPage />} />
+          <Route path="/banking/accounts/:id/edit" element={<BankAccountEditPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/inventory/:itemId" element={<StockDetailPage />} />
           <Route path="/stock-adjustments" element={<StockAdjustmentsPage />} />

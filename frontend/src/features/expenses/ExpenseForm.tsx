@@ -18,16 +18,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BankAccountSelect } from "@/features/banking/BankAccountSelect";
 import { PartySelect } from "@/features/parties/PartySelect";
 import { toApiError } from "@/services/apiClient";
+import { allowedAccountTypeForMode } from "@/types/bankAccount";
 import { PAYMENT_MODE_LABELS } from "@/types/payment";
 import { TAX_MODE_LABELS } from "@/types/sales";
 
-import {
-  EXPENSE_FORM_DEFAULTS,
-  expenseSchema,
-  type ExpenseFormValues,
-} from "./expense-schema";
+import { EXPENSE_FORM_DEFAULTS, expenseSchema, type ExpenseFormValues } from "./expense-schema";
 import { ExpenseCategorySelect } from "./ExpenseCategorySelect";
 import { ExpenseTaxSummary } from "./ExpenseTaxSummary";
 
@@ -75,6 +73,7 @@ export function ExpenseForm({ defaultValues, onSubmit, allowRecord = true }: Exp
   const taxMode = watch("tax_mode");
   const gstRate = watch("gst_rate");
   const amount = watch("amount");
+  const paymentMode = watch("payment_mode");
 
   const handleFormSubmit = async (values: ExpenseFormValues) => {
     setFormError(null);
@@ -115,7 +114,11 @@ export function ExpenseForm({ defaultValues, onSubmit, allowRecord = true }: Exp
               control={control}
               name="category"
               render={({ field }) => (
-                <ExpenseCategorySelect id="category" value={field.value} onChange={field.onChange} />
+                <ExpenseCategorySelect
+                  id="category"
+                  value={field.value}
+                  onChange={field.onChange}
+                />
               )}
             />
             <FieldError message={errors.category?.message} />
@@ -143,7 +146,15 @@ export function ExpenseForm({ defaultValues, onSubmit, allowRecord = true }: Exp
               control={control}
               name="payment_mode"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
+                <Select
+                  value={field.value}
+                  onValueChange={(mode) => {
+                    field.onChange(mode);
+                    // Changing mode invalidates a mismatched account type
+                    // (e.g. Bank Transfer -> Cash) — never carry it over.
+                    setValue("bank_account", 0);
+                  }}
+                >
                   <SelectTrigger id="payment_mode">
                     <SelectValue />
                   </SelectTrigger>
@@ -157,6 +168,24 @@ export function ExpenseForm({ defaultValues, onSubmit, allowRecord = true }: Exp
                 </Select>
               )}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="bank_account">Account</Label>
+            <Controller
+              control={control}
+              name="bank_account"
+              render={({ field }) => (
+                <BankAccountSelect
+                  id="bank_account"
+                  value={field.value || null}
+                  onChange={(accountId) => field.onChange(accountId ?? 0)}
+                  accountType={allowedAccountTypeForMode(paymentMode) ?? undefined}
+                  aria-invalid={Boolean(errors.bank_account)}
+                />
+              )}
+            />
+            <FieldError message={errors.bank_account?.message} />
           </div>
 
           <div className="space-y-2">

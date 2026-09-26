@@ -16,6 +16,7 @@ function paymentToFormValues(payment: PaymentIn): PaymentFormValues {
     party: payment.party.id,
     payment_date: payment.payment_date,
     payment_mode: payment.payment_mode,
+    bank_account: payment.bank_account?.id ?? 0,
     amount: Number(payment.amount),
     reference_number: payment.reference_number,
     notes: payment.notes,
@@ -93,7 +94,11 @@ export default function PaymentInEditPage() {
         title="Edit Payment"
         description={`Update draft payment ${payment.payment_number}.`}
       />
-      <PaymentForm defaultValues={paymentToFormValues(payment)} onSubmit={handleSubmit} allowReceive />
+      <PaymentForm
+        defaultValues={paymentToFormValues(payment)}
+        onSubmit={handleSubmit}
+        allowReceive
+      />
     </div>
   );
 }

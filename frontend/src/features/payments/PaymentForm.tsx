@@ -18,9 +18,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BankAccountSelect } from "@/features/banking/BankAccountSelect";
 import { PartySelect } from "@/features/parties/PartySelect";
 import { toApiError } from "@/services/apiClient";
 import { getOutstandingInvoices } from "@/services/salesInvoiceService";
+import { allowedAccountTypeForMode } from "@/types/bankAccount";
 import { PAYMENT_MODE_LABELS } from "@/types/payment";
 
 import { InvoiceAllocationTable } from "./InvoiceAllocationTable";
@@ -77,6 +79,7 @@ export function PaymentForm({ defaultValues, onSubmit, allowReceive = true }: Pa
   const partyId = watch("party");
   const amount = watch("amount");
   const allocations = watch("allocations");
+  const paymentMode = watch("payment_mode");
 
   const { data: outstandingInvoices, isLoading: isLoadingOutstanding } = useQuery({
     queryKey: ["sales-invoices", "outstanding", partyId],
@@ -183,7 +186,15 @@ export function PaymentForm({ defaultValues, onSubmit, allowReceive = true }: Pa
               control={control}
               name="payment_mode"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
+                <Select
+                  value={field.value}
+                  onValueChange={(mode) => {
+                    field.onChange(mode);
+                    // Changing mode invalidates a mismatched account type
+                    // (e.g. Bank Transfer -> Cash) — never carry it over.
+                    setValue("bank_account", 0);
+                  }}
+                >
                   <SelectTrigger id="payment_mode">
                     <SelectValue />
                   </SelectTrigger>
@@ -197,6 +208,24 @@ export function PaymentForm({ defaultValues, onSubmit, allowReceive = true }: Pa
                 </Select>
               )}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="bank_account">Account</Label>
+            <Controller
+              control={control}
+              name="bank_account"
+              render={({ field }) => (
+                <BankAccountSelect
+                  id="bank_account"
+                  value={field.value || null}
+                  onChange={(accountId) => field.onChange(accountId ?? 0)}
+                  accountType={allowedAccountTypeForMode(paymentMode) ?? undefined}
+                  aria-invalid={Boolean(errors.bank_account)}
+                />
+              )}
+            />
+            <FieldError message={errors.bank_account?.message} />
           </div>
 
           <div className="space-y-2">

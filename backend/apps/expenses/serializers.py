@@ -21,6 +21,9 @@ from typing import Any
 from django.db import transaction
 from rest_framework import serializers
 
+from apps.banking import services as banking_services
+from apps.banking.models import BankAccount
+from apps.banking.serializers import BankAccountBriefSerializer
 from apps.parties.models import Party
 
 from . import services
@@ -120,6 +123,7 @@ class ExpenseDetailSerializer(serializers.ModelSerializer):
 
     category = ExpenseCategorySummarySerializer(read_only=True)
     party = ExpensePartySerializer(read_only=True)
+    bank_account = BankAccountBriefSerializer(read_only=True)
     created_by_name = serializers.CharField(source="created_by.name", read_only=True, default="")
 
     class Meta:
@@ -132,6 +136,7 @@ class ExpenseDetailSerializer(serializers.ModelSerializer):
             "party",
             "description",
             "payment_mode",
+            "bank_account",
             "gst_applicable",
             "tax_mode",
             "amount",
@@ -163,6 +168,9 @@ class ExpenseCreateUpdateSerializer(serializers.ModelSerializer):
     party = serializers.PrimaryKeyRelatedField(
         queryset=Party.objects.none(), required=False, allow_null=True
     )
+    bank_account = serializers.PrimaryKeyRelatedField(
+        queryset=BankAccount.objects.none(), required=False, allow_null=True
+    )
 
     class Meta:
         model = Expense
@@ -172,6 +180,7 @@ class ExpenseCreateUpdateSerializer(serializers.ModelSerializer):
             "party",
             "description",
             "payment_mode",
+            "bank_account",
             "gst_applicable",
             "tax_mode",
             "gst_rate",
@@ -200,6 +209,27 @@ class ExpenseCreateUpdateSerializer(serializers.ModelSerializer):
                 is_active=True,
                 party_type__in=[Party.PartyType.SUPPLIER, Party.PartyType.BOTH],
             )
+
+            account_queryset = BankAccount.objects.filter(company=company, is_active=True)
+            if self.instance is not None and self.instance.bank_account_id:
+                account_queryset = account_queryset | BankAccount.objects.filter(
+                    pk=self.instance.bank_account_id, company=company
+                )
+            self.fields["bank_account"].queryset = account_queryset
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        request = self.context["request"]
+        payment_mode = attrs.get("payment_mode", getattr(self.instance, "payment_mode", None))
+        bank_account = attrs.get(
+            "bank_account", getattr(self.instance, "bank_account", None) if self.instance else None
+        )
+        try:
+            banking_services.validate_transaction_account(
+                account=bank_account, company=request.user.company, payment_mode=payment_mode
+            )
+        except banking_services.BankingValidationError as exc:
+            raise serializers.ValidationError(exc.errors) from exc
+        return attrs
 
     def create(self, validated_data: dict[str, Any]) -> Expense:
         request = self.context["request"]

@@ -1,8 +1,11 @@
+from decimal import Decimal
+
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.banking.models import BankAccount
 from apps.companies.models import Company
 from apps.expenses.models import Expense, ExpenseCategory
 from apps.parties.models import Party
@@ -51,6 +54,15 @@ class ExpenseApiTestCase(APITestCase):
             company=self.other_company, name="Other Co Party", party_type=Party.PartyType.SUPPLIER
         )
 
+        self.bank_account = BankAccount.objects.create(
+            company=self.company,
+            account_name="HDFC Current Account",
+            account_type=BankAccount.AccountType.BANK,
+            bank_name="HDFC Bank",
+            account_number="123456789012",
+            ifsc_code="HDFC0000123",
+        )
+
         self.client.force_authenticate(user=self.user)
 
     # --- URL helpers ---------------------------------------------------
@@ -88,6 +100,7 @@ class ExpenseApiTestCase(APITestCase):
             "party": None,
             "description": "Electricity bill for the workshop",
             "payment_mode": "BANK",
+            "bank_account": self.bank_account.id,
             "gst_applicable": False,
             "tax_mode": "NO_TAX",
             "gst_rate": "0",
@@ -466,3 +479,59 @@ class CompanyIsolationTests(ExpenseApiTestCase):
         response = self.client.get(self.list_url())
         ids = [row["id"] for row in response.data["results"]]
         self.assertNotIn(self.expense_data["id"], ids)
+
+
+class BankAccountIntegrationTests(ExpenseApiTestCase):
+    """Banking Phase 1 — Expense's bank_account field (spec §20/§21/§65)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.cash_account = BankAccount.objects.create(
+            company=self.company, account_name="Cash in Hand", account_type=BankAccount.AccountType.CASH
+        )
+        self.inactive_account = BankAccount.objects.create(
+            company=self.company,
+            account_name="Closed Account",
+            account_type=BankAccount.AccountType.BANK,
+            is_active=False,
+        )
+        self.other_company_account = BankAccount.objects.create(
+            company=self.other_company, account_name="Other Co Account", account_type="BANK"
+        )
+
+    def test_bank_transfer_requires_an_account(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=None)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("bank_account", response.data["error"]["details"])
+
+    def test_cash_expense_accepts_cash_account(self) -> None:
+        data = self.create_expense(payment_mode="CASH", bank_account=self.cash_account.id)
+        self.assertEqual(data["bank_account"]["id"], self.cash_account.id)
+
+    def test_inactive_account_cannot_be_selected(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=self.inactive_account.id)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_other_companys_account_cannot_be_selected(self) -> None:
+        payload = self.valid_payload(payment_mode="BANK", bank_account=self.other_company_account.id)
+        response = self.client.post(self.list_url(), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_recording_expense_decreases_account_balance(self) -> None:
+        from apps.banking import services as banking_services
+
+        data = self.create_expense()
+        self.client.post(self.record_url(data["id"]))
+        self.assertEqual(
+            banking_services.get_account_balance(self.bank_account), Decimal("-8000.00")
+        )
+
+    def test_cancelling_expense_reverses_balance(self) -> None:
+        from apps.banking import services as banking_services
+
+        data = self.create_expense()
+        self.client.post(self.record_url(data["id"]))
+        self.client.post(self.cancel_url(data["id"]))
+        self.assertEqual(banking_services.get_account_balance(self.bank_account), Decimal("0.00"))

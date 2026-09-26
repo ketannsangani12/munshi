@@ -228,6 +228,7 @@ def create_payment_in(
     payment_date,
     amount: Decimal,
     payment_mode: str,
+    bank_account=None,
     reference_number: str,
     notes: str,
     allocations: list[dict[str, Any]],
@@ -237,7 +238,9 @@ def create_payment_in(
     don't yet affect any invoice's paid_amount — that only happens once
     the payment is received (``receive_payment_in``) — but they're still
     validated now (§Allocation rules) so the user gets immediate feedback
-    rather than discovering a problem only at receive time.
+    rather than discovering a problem only at receive time. ``bank_account``
+    is validated by the serializer (apps.banking.services.validate_transaction_account)
+    before this is ever called — never re-validated here.
     """
     validated = validate_allocations(party=party, amount=amount, allocations=allocations)
 
@@ -250,6 +253,7 @@ def create_payment_in(
             payment_date=payment_date,
             amount=round_money(amount),
             payment_mode=payment_mode,
+            bank_account=bank_account,
             reference_number=reference_number,
             notes=notes,
             status=PaymentIn.Status.DRAFT,
@@ -265,6 +269,7 @@ def update_payment_in(
     payment_date,
     amount: Decimal,
     payment_mode: str,
+    bank_account=None,
     reference_number: str,
     notes: str,
     allocations: list[dict[str, Any]],
@@ -282,6 +287,7 @@ def update_payment_in(
         payment.payment_date = payment_date
         payment.amount = round_money(amount)
         payment.payment_mode = payment_mode
+        payment.bank_account = bank_account
         payment.reference_number = reference_number
         payment.notes = notes
         payment.save()
@@ -499,6 +505,7 @@ def create_payment_out(
     payment_date,
     amount: Decimal,
     payment_mode: str,
+    bank_account=None,
     reference_number: str,
     notes: str,
     allocations: list[dict[str, Any]],
@@ -508,7 +515,9 @@ def create_payment_out(
     don't yet affect any bill's paid_amount — that only happens once the
     payment is paid (``pay_payment_out``) — but they're still validated
     now (§Allocation rules) so the user gets immediate feedback rather
-    than discovering a problem only at pay time.
+    than discovering a problem only at pay time. ``bank_account`` is
+    validated by the serializer before this is ever called — never
+    re-validated here (mirrors ``create_payment_in``).
     """
     validated = validate_out_allocations(party=party, amount=amount, allocations=allocations)
 
@@ -521,6 +530,7 @@ def create_payment_out(
             payment_date=payment_date,
             amount=round_money(amount),
             payment_mode=payment_mode,
+            bank_account=bank_account,
             reference_number=reference_number,
             notes=notes,
             status=PaymentOut.Status.DRAFT,
@@ -536,6 +546,7 @@ def update_payment_out(
     payment_date,
     amount: Decimal,
     payment_mode: str,
+    bank_account=None,
     reference_number: str,
     notes: str,
     allocations: list[dict[str, Any]],
@@ -553,6 +564,7 @@ def update_payment_out(
         payment.payment_date = payment_date
         payment.amount = round_money(amount)
         payment.payment_mode = payment_mode
+        payment.bank_account = bank_account
         payment.reference_number = reference_number
         payment.notes = notes
         payment.save()

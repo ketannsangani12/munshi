@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FileText,
   HandCoins,
+  Landmark,
   LayoutDashboard,
   Package,
   Receipt,
@@ -70,6 +71,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     items: [{ label: "Expenses", to: "/expenses", icon: Receipt }],
+  },
+  {
+    label: "Banking",
+    items: [{ label: "Accounts", to: "/banking/accounts", icon: Landmark }],
   },
   {
     label: "Accounting",

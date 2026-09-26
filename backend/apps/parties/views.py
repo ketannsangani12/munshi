@@ -60,7 +60,12 @@ class PartyListCreateView(PartyQuerysetMixin, generics.ListCreateAPIView):
 
         party_type = self.request.query_params.get("party_type")
         if party_type:
-            queryset = queryset.filter(party_type=party_type.upper())
+            # Comma-separated values let a caller ask for e.g. "CUSTOMER,BOTH"
+            # in one request (the Customers tab on the Parties list needs
+            # both, since a BOTH party is also a customer) without changing
+            # the single-value exact-match behaviour existing callers rely on.
+            values = [value.strip().upper() for value in party_type.split(",") if value.strip()]
+            queryset = queryset.filter(party_type__in=values)
 
         is_active = self._parse_bool(self.request.query_params.get("is_active"))
         if is_active is not None:

@@ -229,8 +229,8 @@ def cancel_expense(expense: Expense) -> Expense:
 def duplicate_expense(expense: Expense, *, created_by: User) -> Expense:
     """
     Create a new independent DRAFT copying category/party/description/
-    payment mode/GST config/notes — never the original's number, status,
-    or timestamps. The expense date resets to today, exactly like
+    payment mode/account/GST config/notes — never the original's number,
+    status, or timestamps. The expense date resets to today, exactly like
     ``apps.purchases.services.duplicate_bill`` resets its own bill date.
     """
     with transaction.atomic():
@@ -242,6 +242,7 @@ def duplicate_expense(expense: Expense, *, created_by: User) -> Expense:
             party=expense.party,
             description=expense.description,
             payment_mode=expense.payment_mode,
+            bank_account=expense.bank_account,
             gst_applicable=expense.gst_applicable,
             tax_mode=expense.tax_mode,
             amount=expense.amount,

@@ -192,7 +192,11 @@ export default function PaymentInDetailPage() {
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <InfoField label="Payment Date" value={formatDateOnly(payment.payment_date)} />
-          <InfoField label="Payment Mode" value={<PaymentModeBadge mode={payment.payment_mode} />} />
+          <InfoField
+            label="Payment Mode"
+            value={<PaymentModeBadge mode={payment.payment_mode} />}
+          />
+          <InfoField label="Account" value={payment.bank_account?.account_name} />
           <InfoField label="Reference Number" value={payment.reference_number} />
           <InfoField label="Total Amount" value={formatCurrency(payment.amount)} />
         </CardContent>
@@ -217,8 +221,8 @@ export default function PaymentInDetailPage() {
         <CardContent>
           {payment.allocations.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              This payment has not been allocated to any invoice — it is held entirely as a
-              customer advance.
+              This payment has not been allocated to any invoice — it is held entirely as a customer
+              advance.
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border">

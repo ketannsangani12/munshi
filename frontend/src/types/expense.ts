@@ -1,3 +1,4 @@
+import type { BankAccountBrief } from "./bankAccount";
 import type { PaymentMode } from "./payment";
 import type { TaxMode } from "./sales";
 
@@ -61,6 +62,7 @@ export interface Expense {
   party: ExpenseParty | null;
   description: string;
   payment_mode: PaymentMode;
+  bank_account: BankAccountBrief | null;
   gst_applicable: boolean;
   tax_mode: TaxMode;
   amount: string;
@@ -86,6 +88,7 @@ export interface ExpensePayload {
   party: number | null;
   description: string;
   payment_mode: PaymentMode;
+  bank_account: number | null;
   gst_applicable: boolean;
   tax_mode: TaxMode;
   gst_rate: number;

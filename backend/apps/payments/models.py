@@ -83,6 +83,22 @@ class PaymentIn(TimeStampedModel):
     payment_mode = models.CharField(
         max_length=10, choices=PaymentMode.choices, default=PaymentMode.CASH
     )
+    # Which bank/cash account received this payment (apps.banking.models.BankAccount).
+    # Nullable for backward compatibility: rows created before the Banking
+    # module existed have — and keep — bank_account=NULL forever (never
+    # guessed retroactively; see apps.banking.services module docstring and
+    # docs/BANKING_MODULE.md). A NULL row simply never counts toward any
+    # account's balance. Required on new saves whenever payment_mode calls
+    # for one — enforced in
+    # apps.payments.serializers.PaymentInCreateUpdateSerializer.validate via
+    # apps.banking.services.validate_transaction_account, never here.
+    bank_account = models.ForeignKey(
+        "banking.BankAccount",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="payments_in",
+    )
     reference_number = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
 
@@ -215,6 +231,15 @@ class PaymentOut(TimeStampedModel):
     # never a second, independently-maintained set of payment modes.
     payment_mode = models.CharField(
         max_length=10, choices=PaymentIn.PaymentMode.choices, default=PaymentIn.PaymentMode.CASH
+    )
+    # Which bank/cash account paid this out — same nullable-for-backward-
+    # compatibility convention as PaymentIn.bank_account above.
+    bank_account = models.ForeignKey(
+        "banking.BankAccount",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="payments_out",
     )
     reference_number = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
