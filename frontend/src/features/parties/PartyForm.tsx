@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -229,6 +230,25 @@ export function PartyForm({ defaultValues, onSubmit, submitLabel = "Save Party" 
                 </Select>
               )}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="opening_balance_date">Opening Balance Date</Label>
+            <Controller
+              control={control}
+              name="opening_balance_date"
+              render={({ field }) => (
+                <DatePicker
+                  id="opening_balance_date"
+                  value={field.value ?? ""}
+                  onChange={(value) => field.onChange(value || null)}
+                  placeholder="Optional"
+                />
+              )}
+            />
+            <p className="text-muted-foreground text-xs">
+              The date this balance is as of. Leave blank if it predates any transaction.
+            </p>
           </div>
 
           <div className="space-y-2">

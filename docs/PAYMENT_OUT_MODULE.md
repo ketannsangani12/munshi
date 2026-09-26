@@ -12,9 +12,12 @@ Both live in the same `apps.payments` app and the same files (`models.py`, `serv
 was already named generically (`apps.payments`, not `apps.payments_in`) and the API already lived
 under `/api/payments/...`, signalling it was always meant to eventually hold both directions.
 
-Deliberately **not** implemented by this module: Inventory/stock changes, Expense records (a
-Payment Out settles a payable — it is never itself an expense), Credit/Debit Notes, a Party
-payable ledger/report, and editable re-allocation of an already-paid advance (see §7).
+Deliberately **not** implemented by this module: Expense records (a Payment Out settles a
+payable — it is never itself an expense) and editable re-allocation of an already-paid advance
+(see §7). Inventory, Credit/Debit Notes, and the Party payable ledger are now built elsewhere
+(docs/INVENTORY_MODULE.md, docs/CREDIT_NOTE_MODULE.md/docs/DEBIT_NOTE_MODULE.md,
+docs/PARTY_LEDGER_MODULE.md respectively) and each reads from/reacts to a finalized Payment Out
+without this module needing to change.
 
 ## 1. Purpose and workflow
 

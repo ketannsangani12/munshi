@@ -1,6 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Pencil, Power, PowerOff, Trash2, Wallet } from "lucide-react";
+import {
+  BookOpen,
+  CreditCard,
+  HandCoins,
+  Pencil,
+  Power,
+  PowerOff,
+  Trash2,
+  TrendingDown,
+  Wallet,
+} from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
@@ -15,7 +25,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PartyStatusBadge } from "@/features/parties/PartyStatusBadge";
 import { PartyTypeBadge } from "@/features/parties/PartyTypeBadge";
 import { toApiError } from "@/services/apiClient";
-import { deleteParty, getParty, getPartyLedger, updateParty } from "@/services/partyService";
+import { getPartyLedgerSummary } from "@/services/partyLedgerService";
+import { deleteParty, getParty, updateParty } from "@/services/partyService";
 import { OPENING_BALANCE_TYPE_LABELS } from "@/types/party";
 
 function formatCurrency(amount: string | number): string {
@@ -30,6 +41,10 @@ function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(iso),
   );
+}
+
+function formatDateOnly(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
 }
 
 interface InfoFieldProps {
@@ -97,10 +112,19 @@ export default function PartyDetailPage() {
     enabled: Number.isFinite(partyId),
   });
 
-  const ledgerQuery = useQuery({
-    queryKey: ["parties", "ledger", partyId],
-    queryFn: () => getPartyLedger(partyId),
-    enabled: Number.isFinite(partyId),
+  // Real, ledger-derived totals (not just the static opening_balance) —
+  // only fetched for the side(s) this party's type actually has. See
+  // apps.parties.services.get_party_ledger_summary.
+  const customerSummaryQuery = useQuery({
+    queryKey: ["party-ledger", "summary", partyId, "CUSTOMER"],
+    queryFn: () => getPartyLedgerSummary(partyId, { ledger_type: "CUSTOMER" }),
+    enabled: Boolean(party) && party?.party_type !== "SUPPLIER",
+  });
+
+  const supplierSummaryQuery = useQuery({
+    queryKey: ["party-ledger", "summary", partyId, "SUPPLIER"],
+    queryFn: () => getPartyLedgerSummary(partyId, { ledger_type: "SUPPLIER" }),
+    enabled: Boolean(party) && party?.party_type !== "CUSTOMER",
   });
 
   const toggleActiveMutation = useMutation({
@@ -143,8 +167,17 @@ export default function PartyDetailPage() {
     return <ErrorState message={toApiError(error).message} onRetry={() => void refetch()} />;
   }
 
-  const totalReceivable = party.opening_balance_type === "RECEIVABLE" ? party.opening_balance : "0";
-  const totalPayable = party.opening_balance_type === "PAYABLE" ? party.opening_balance : "0";
+  // "Receivable"/"Advance"/"Settled" all mean the customer ledger's
+  // closing balance isn't a payable — only an actual "Payable" label
+  // counts toward Total Payable, and vice versa (see LedgerBalanceBadge).
+  const totalReceivable =
+    customerSummaryQuery.data && customerSummaryQuery.data.closing_balance_label === "Receivable"
+      ? customerSummaryQuery.data.closing_balance
+      : "0";
+  const totalPayable =
+    supplierSummaryQuery.data && supplierSummaryQuery.data.closing_balance_label === "Payable"
+      ? supplierSummaryQuery.data.closing_balance
+      : "0";
 
   return (
     <div className="space-y-6">
@@ -157,6 +190,22 @@ export default function PartyDetailPage() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" onClick={() => navigate(`/party-ledger?party=${party.id}`)}>
+            <BookOpen className="size-4" />
+            View Ledger
+          </Button>
+          {party.party_type !== "SUPPLIER" && (
+            <Button variant="outline" onClick={() => navigate(`/receivables/${party.id}`)}>
+              <HandCoins className="size-4" />
+              View Receivables
+            </Button>
+          )}
+          {party.party_type !== "CUSTOMER" && (
+            <Button variant="outline" onClick={() => navigate(`/payables/${party.id}`)}>
+              <TrendingDown className="size-4" />
+              View Payables
+            </Button>
+          )}
           <Button variant="outline" onClick={() => navigate(`/parties/${party.id}/edit`)}>
             <Pencil className="size-4" />
             Edit
@@ -201,7 +250,6 @@ export default function PartyDetailPage() {
           <TabsTrigger value="transactions">Transactions</TabsTrigger>
           <TabsTrigger value="invoices">Invoices</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -264,6 +312,12 @@ export default function PartyDetailPage() {
                 label="Balance Type"
                 value={OPENING_BALANCE_TYPE_LABELS[party.opening_balance_type]}
               />
+              <InfoField
+                label="Opening Balance Date"
+                value={
+                  party.opening_balance_date ? formatDateOnly(party.opening_balance_date) : undefined
+                }
+              />
               <InfoField label="Credit Limit" value={formatCurrency(party.credit_limit)} />
               <InfoField
                 label="Payment Terms"
@@ -303,19 +357,6 @@ export default function PartyDetailPage() {
 
         <TabsContent value="payments">
           <EmptyState title={EMPTY_TAB_MESSAGES.payments} />
-        </TabsContent>
-
-        <TabsContent value="ledger">
-          {ledgerQuery.isLoading ? (
-            <LoadingState label="Loading ledger..." />
-          ) : ledgerQuery.data && ledgerQuery.data.entries.length === 0 ? (
-            <EmptyState
-              title="No transactions yet."
-              description="Sales invoices, purchase bills and payments will appear here once those modules are built."
-            />
-          ) : (
-            <EmptyState title="No transactions yet." />
-          )}
         </TabsContent>
       </Tabs>
 

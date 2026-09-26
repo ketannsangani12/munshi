@@ -286,6 +286,9 @@ time.
 - `current_stock` is a cache, kept consistent incrementally; if it were
   ever to drift, `reconcile_inventory` (§11) is the authoritative fix,
   not a manual DB edit.
-- No Party Ledger, Receivable/Payable module, or Reports integration —
-  explicitly out of scope for this task, consistent with every other
-  module in this codebase.
+- No Reports integration — explicitly out of scope for this task,
+  consistent with every other module in this codebase. Party Ledger
+  (docs/PARTY_LEDGER_MODULE.md) and Receivable/Payable
+  (docs/RECEIVABLE_PAYABLE_MODULE.md) are now built, but neither reads
+  anything from this module — inventory movements have no financial
+  effect, by design (see this doc's own §1).

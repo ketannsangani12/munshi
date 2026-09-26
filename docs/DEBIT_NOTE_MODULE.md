@@ -260,8 +260,11 @@ Note Details", "Against Bill" instead of "Against Invoice".
 - One debit note applies to exactly one bill — the schema supports a
   future multi-bill UI, which isn't built yet.
 - No per-action permission granularity beyond company membership, no
-  Party Ledger/Reports integration — consistent with every other module
-  here and explicitly out of scope for this task.
+  Reports integration — consistent with every other module here and
+  explicitly out of scope for this task. The Party Ledger
+  (docs/PARTY_LEDGER_MODULE.md) does read from this module: a RECORDED/
+  adjusted Debit Note appears there as a debit against the supplier,
+  cancelled ones don't.
 - Inventory effect: **opt-in**, not automatic — recording a debit note
   only moves stock when `return_to_supplier` is explicitly checked (a
   purely financial debit note, e.g. a price correction, never touches

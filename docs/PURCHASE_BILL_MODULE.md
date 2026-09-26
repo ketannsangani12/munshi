@@ -7,11 +7,13 @@ foundation (calculation engine, GST splitting, historical-snapshot discipline, n
 draft/finalize/cancel/duplicate lifecycle) and [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for payment
 term resolution/snapshotting, which Purchase Bills reuse identically.
 
-Deliberately **not** implemented by this module: a Supplier payable ledger/report. Payment Out
-(§7), Debit Notes, and Inventory are now implemented — see
-[PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md), [DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md), and
+Deliberately **not** implemented by this module directly. Payment Out (§7), Debit Notes,
+Inventory, and a Supplier payable ledger/aging report are now implemented elsewhere — see
+[PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md), [DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md),
 [INVENTORY_MODULE.md](INVENTORY_MODULE.md) (`finalize_bill()`/`cancel_bill()` call into it — see
-that doc's §6 for exactly how).
+that doc's §6 for exactly how), [PARTY_LEDGER_MODULE.md](PARTY_LEDGER_MODULE.md), and
+[RECEIVABLE_PAYABLE_MODULE.md](RECEIVABLE_PAYABLE_MODULE.md) (the latter two read this module's
+`due_date`/`paid_amount`/`debited_amount` directly, never recomputing them).
 
 ## 1. Why this module reuses Sales Invoice instead of duplicating it
 

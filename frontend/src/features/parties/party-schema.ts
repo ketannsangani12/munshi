@@ -66,6 +66,7 @@ export const partySchema = z.object({
   pan: optionalFormat(PAN_RE, "Enter a valid 10-character PAN."),
   opening_balance: nonNegativeNumber("Opening balance cannot be negative."),
   opening_balance_type: z.enum(["RECEIVABLE", "PAYABLE"]),
+  opening_balance_date: z.string().nullable(),
   credit_limit: nonNegativeNumber("Credit limit cannot be negative."),
   /** null = use the company default payment term — see PaymentTermSelect. */
   payment_term: z.number().int().positive().nullable(),
@@ -97,6 +98,7 @@ export const PARTY_FORM_DEFAULTS: PartyFormValues = {
   pan: "",
   opening_balance: 0,
   opening_balance_type: "RECEIVABLE",
+  opening_balance_date: null,
   credit_limit: 0,
   payment_term: null,
   notes: "",
@@ -126,6 +128,7 @@ export function toPartyPayload(values: PartyFormValues): PartyPayload {
     pan: values.pan,
     opening_balance: values.opening_balance,
     opening_balance_type: values.opening_balance_type,
+    opening_balance_date: values.opening_balance_date || null,
     credit_limit: values.credit_limit,
     payment_term: values.payment_term,
     notes: values.notes,

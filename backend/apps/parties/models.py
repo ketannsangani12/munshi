@@ -2,9 +2,9 @@
 Party model: customers and suppliers of the business.
 
 A single Party row can represent a customer, a supplier, or both — the same
-real-world business should never need two rows. Future modules (Sales
-Invoices, Purchase Bills, Payment In/Out, Party Ledger, Receivable/Payable
-Reports) will all reference Party by foreign key.
+real-world business should never need two rows. Sales Invoices, Purchase
+Bills, Payment In/Out, Credit/Debit Notes, and the Party Ledger
+(docs/PARTY_LEDGER_MODULE.md) all reference Party by foreign key.
 """
 
 from django.core.validators import MinValueValidator, RegexValidator
@@ -78,8 +78,8 @@ class Party(TimeStampedModel):
     pan = models.CharField(max_length=10, blank=True, validators=[PAN_VALIDATOR])
 
     # Outstanding balance carried over from before this software was used.
-    # Stored once at creation; the party ledger will layer real transactions
-    # on top of it once Sales/Purchase/Payment modules exist.
+    # Stored once at creation; the Party Ledger layers real transactions on
+    # top of it — see apps.parties.services.get_party_ledger_entries.
     opening_balance = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -91,6 +91,15 @@ class Party(TimeStampedModel):
         choices=OpeningBalanceType.choices,
         default=OpeningBalanceType.RECEIVABLE,
     )
+    # The date ``opening_balance`` is as of. Null means "always before any
+    # ledger date filter" — the common case for a balance carried over from
+    # before this software was used, with no specific transaction date of
+    # its own. When set and a Party Ledger date-range filter's ``from_date``
+    # falls at or before it, the opening balance is folded into the
+    # period's base opening figure exactly as when null; when the filter's
+    # ``from_date`` falls after it, it appears as its own dated "Opening
+    # Balance" row instead — see apps.parties.services.get_party_ledger_entries.
+    opening_balance_date = models.DateField(null=True, blank=True)
 
     credit_limit = models.DecimalField(
         max_digits=12,

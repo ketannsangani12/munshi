@@ -50,6 +50,7 @@ WRITABLE_FIELDS = [
     "pan",
     "opening_balance",
     "opening_balance_type",
+    "opening_balance_date",
     "credit_limit",
     "payment_term",
     "notes",
@@ -179,3 +180,101 @@ class PartyCreateUpdateSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: Party) -> dict:
         return PartyDetailSerializer(instance, context=self.context).data
+
+
+# ---------------------------------------------------------------------------
+# Party Ledger
+# ---------------------------------------------------------------------------
+
+
+class PartyLedgerEntrySerializer(serializers.Serializer):
+    """
+    One row of ``GET /api/parties/{id}/ledger/`` — a plain ``Serializer``
+    (not ``ModelSerializer``) since entries are normalized dicts built by
+    ``apps.parties.services.get_party_ledger_entries``, not a Django model
+    (see that module's docstring for why there's deliberately no
+    ``LedgerEntry`` model at all).
+    """
+
+    id = serializers.CharField()
+    entry_type = serializers.CharField()
+    entry_type_display = serializers.CharField()
+    transaction_date = serializers.DateField(allow_null=True)
+    transaction_number = serializers.CharField()
+    description = serializers.CharField()
+    debit_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    credit_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    balance = serializers.DecimalField(max_digits=12, decimal_places=2)
+    balance_label = serializers.SerializerMethodField()
+    reference_type = serializers.CharField()
+    reference_id = serializers.IntegerField(allow_null=True)
+    payment_mode = serializers.CharField(allow_null=True)
+    notes = serializers.CharField()
+
+    def get_balance_label(self, entry: dict) -> str:
+        ledger_type = self.context["ledger_type"]
+        balance = entry["balance"]
+        if balance == 0:
+            return "Settled"
+        in_natural_direction = balance > 0
+        if ledger_type == "CUSTOMER":
+            return "Receivable" if in_natural_direction else "Advance"
+        return "Payable" if in_natural_direction else "Advance"
+
+
+class PartyLedgerSummarySerializer(serializers.Serializer):
+    """``GET /api/parties/{id}/ledger/summary/`` — the ledger page's summary cards (spec §21/§25)."""
+
+    party = serializers.SerializerMethodField()
+    ledger_type = serializers.SerializerMethodField()
+    from_date = serializers.SerializerMethodField()
+    to_date = serializers.SerializerMethodField()
+    opening_balance = serializers.DecimalField(max_digits=12, decimal_places=2)
+    opening_balance_label = serializers.SerializerMethodField()
+    total_debit = serializers.DecimalField(max_digits=12, decimal_places=2)
+    total_credit = serializers.DecimalField(max_digits=12, decimal_places=2)
+    closing_balance = serializers.DecimalField(max_digits=12, decimal_places=2)
+    closing_balance_label = serializers.SerializerMethodField()
+    entry_count = serializers.IntegerField()
+    total_sales_invoices = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False
+    )
+    total_payments_in = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    total_credit_notes = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    total_purchase_bills = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False
+    )
+    total_payments_out = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    total_debit_notes = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+
+    def get_party(self, _obj: dict) -> dict:
+        party: Party = self.context["party"]
+        return {
+            "id": party.id,
+            "name": party.name,
+            "party_type": party.party_type,
+            "phone": party.phone,
+            "email": party.email,
+        }
+
+    def get_ledger_type(self, _obj: dict) -> str:
+        return self.context["ledger_type"]
+
+    def get_from_date(self, _obj: dict) -> Any:
+        return self.context.get("from_date")
+
+    def get_to_date(self, _obj: dict) -> Any:
+        return self.context.get("to_date")
+
+    def _label(self, balance, natural_label: str) -> str:
+        if balance == 0:
+            return "Settled"
+        return natural_label if balance > 0 else "Advance"
+
+    def get_opening_balance_label(self, obj: dict) -> str:
+        natural = "Receivable" if self.context["ledger_type"] == "CUSTOMER" else "Payable"
+        return self._label(obj["opening_balance"], natural)
+
+    def get_closing_balance_label(self, obj: dict) -> str:
+        natural = "Receivable" if self.context["ledger_type"] == "CUSTOMER" else "Payable"
+        return self._label(obj["closing_balance"], natural)

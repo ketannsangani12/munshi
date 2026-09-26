@@ -22,10 +22,14 @@ Planned implementation order for Munshi. Each step should land as its own focuse
 9. **Credit Notes** — adjustments reducing what a customer owes (returns, discounts after the
    fact).
 10. **Debit Notes** — adjustments reducing what's owed to a supplier.
-11. **Inventory** — simple, transaction-based stock levels derived from sales/purchase entries
-    (no production/manufacturing tracking).
-12. **Reports** — party ledgers, outstanding receivables/payables, and other business summaries
-    built once the underlying transactions exist.
+11. **Inventory** — ✅ done. Simple, transaction-based stock levels derived from sales/purchase
+    entries (no production/manufacturing tracking). See [INVENTORY_MODULE.md](INVENTORY_MODULE.md).
+11a. **Party Ledger** — ✅ done. A derived, read-only chronological view over a party's
+    transactions. See [PARTY_LEDGER_MODULE.md](PARTY_LEDGER_MODULE.md).
+11b. **Receivable / Payable** — ✅ done. Outstanding-balance + aging view over open Sales
+    Invoices/Purchase Bills. See [RECEIVABLE_PAYABLE_MODULE.md](RECEIVABLE_PAYABLE_MODULE.md).
+12. **Reports** — other business summaries (sales/purchase/tax reports, ...) not already covered
+    by the Party Ledger or Receivable/Payable module above.
 13. **Dashboard improvements** — replace the placeholder with real summaries (sales this month,
     outstanding totals, recent activity) once Sales/Purchases/Payments exist.
 14. **GST/tax features** — added later, once the core transaction flow is stable and it's clear

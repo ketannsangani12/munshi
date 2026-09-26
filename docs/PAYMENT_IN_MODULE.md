@@ -126,11 +126,12 @@ payments over time (each a separate `PaymentInAllocation` row, from separate `Pa
 The user is never forced to pick an invoice. A payment with `allocations = []` (or allocations
 totalling less than `amount`) is valid and receivable — the unallocated remainder is a customer
 advance, shown clearly on both the create form (§20) and the detail page. It carries no fake
-invoice allocation; it's simply `amount` with nothing (or not everything) allocated. A future
-Party Ledger (§11) would show this as a credit against the party, available to apply to a future
-invoice — not implemented yet, since applying an *existing* payment's leftover advance to a new
-invoice isn't built in this step (the workaround today: cancel and re-record, or allocate the
-advance while the payment is still a draft, before receiving it).
+invoice allocation; it's simply `amount` with nothing (or not everything) allocated. The Party
+Ledger (docs/PARTY_LEDGER_MODULE.md) shows the full `amount` as a credit against the party
+regardless of how much of it is allocated — this unallocated remainder included — as one entry,
+never split by allocation. Applying an *existing* payment's leftover advance to a new invoice
+still isn't built (the workaround remains: cancel and re-record, or allocate the advance while the
+payment is still a draft, before receiving it).
 
 ## 9. Party restriction
 
@@ -336,14 +337,11 @@ nested leaf value changes, so a `useMemo` keyed on it would silently serve a sta
 Not implemented in this module — documented here so the discipline isn't lost when these are
 eventually built:
 
-- **Party receivable ledger.** There is still no running "how much does this customer owe"
-  ledger — but the accounting flow this module is ready for is: Sales Invoice → Party
-  Receivable `+₹50,000`; Payment In → Party Receivable `−₹20,000`; running Outstanding →
-  `₹30,000`. This module doesn't create journal entries; a future ledger module would compute
-  this the same way it already reads Sales Invoice data — by querying `SalesInvoice` and
-  `PaymentIn`/`PaymentInAllocation` directly, not by introducing a parallel ledger table yet.
-  `apps.parties.services.party_has_transactions` already checks Payment In (excluding drafts) so
-  a party with payment history can't be silently hard-deleted, ahead of that ledger existing.
+- **Party receivable ledger.** Now built — see docs/PARTY_LEDGER_MODULE.md. It computes exactly
+  the running "how much does this customer owe" figure sketched here: Sales Invoice → `+total`;
+  Payment In → `−amount` (its *full* amount, regardless of how much is allocated — see §8 above);
+  Credit Note → `−total`. It queries `SalesInvoice`/`PaymentIn`/`CreditNote` directly, never a
+  parallel ledger table, exactly as anticipated here.
 - **Cash/Bank Book.** `payment_mode` (`CASH`/`BANK`/`UPI`/`CHEQUE`/`OTHER`) is preserved exactly
   as entered specifically so a future Cash Book/Bank Book can group payments by where the money
   actually landed. No such book is implemented; this module just makes sure the data it would

@@ -27,7 +27,10 @@ import NotFoundPage from "@/pages/NotFoundPage";
 import PartiesPage from "@/pages/PartiesPage";
 import PartyDetailPage from "@/pages/PartyDetailPage";
 import PartyEditPage from "@/pages/PartyEditPage";
+import PartyLedgerPage from "@/pages/PartyLedgerPage";
 import PartyNewPage from "@/pages/PartyNewPage";
+import PayableSupplierDetailPage from "@/pages/PayableSupplierDetailPage";
+import PayablesPage from "@/pages/PayablesPage";
 import PaymentInDetailPage from "@/pages/PaymentInDetailPage";
 import PaymentInEditPage from "@/pages/PaymentInEditPage";
 import PaymentInNewPage from "@/pages/PaymentInNewPage";
@@ -44,6 +47,8 @@ import PurchaseBillEditPage from "@/pages/PurchaseBillEditPage";
 import PurchaseBillNewPage from "@/pages/PurchaseBillNewPage";
 import PurchaseBillPrintPage from "@/pages/PurchaseBillPrintPage";
 import PurchaseBillsPage from "@/pages/PurchaseBillsPage";
+import ReceivableCustomerDetailPage from "@/pages/ReceivableCustomerDetailPage";
+import ReceivablesPage from "@/pages/ReceivablesPage";
 import ReportsPage from "@/pages/ReportsPage";
 import SalesInvoiceDetailPage from "@/pages/SalesInvoiceDetailPage";
 import SalesInvoiceEditPage from "@/pages/SalesInvoiceEditPage";
@@ -82,6 +87,7 @@ export function AppRoutes() {
           <Route path="/parties/new" element={<PartyNewPage />} />
           <Route path="/parties/:id" element={<PartyDetailPage />} />
           <Route path="/parties/:id/edit" element={<PartyEditPage />} />
+          <Route path="/party-ledger" element={<PartyLedgerPage />} />
           <Route path="/items" element={<ItemsPage />} />
           <Route path="/items/new" element={<ItemNewPage />} />
           <Route path="/items/:id" element={<ItemDetailPage />} />
@@ -120,6 +126,10 @@ export function AppRoutes() {
           <Route path="/stock-adjustments/new" element={<StockAdjustmentNewPage />} />
           <Route path="/stock-adjustments/:id" element={<StockAdjustmentDetailPage />} />
           <Route path="/stock-adjustments/:id/edit" element={<StockAdjustmentEditPage />} />
+          <Route path="/receivables" element={<ReceivablesPage />} />
+          <Route path="/receivables/:partyId" element={<ReceivableCustomerDetailPage />} />
+          <Route path="/payables" element={<PayablesPage />} />
+          <Route path="/payables/:partyId" element={<PayableSupplierDetailPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/payment-terms" element={<PaymentTermsSettingsPage />} />

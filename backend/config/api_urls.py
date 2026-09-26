@@ -24,4 +24,6 @@ urlpatterns = [
     path("debit-notes/", include("apps.debit_notes.urls")),
     path("inventory/", include("apps.inventory.urls")),
     path("stock-adjustments/", include("apps.inventory.adjustment_urls")),
+    path("receivables/", include("apps.receivables.urls")),
+    path("payables/", include("apps.receivables.payable_urls")),
 ]

@@ -1,17 +1,20 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BadgeIndianRupee,
+  BookOpen,
   BookText,
   CalendarClock,
   ClipboardList,
   FileMinus,
   FilePlus2,
   FileText,
+  HandCoins,
   LayoutDashboard,
   Package,
   Receipt,
   Settings,
   ShoppingCart,
+  TrendingDown,
   Users,
   Warehouse,
   Wallet,
@@ -67,6 +70,14 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     items: [{ label: "Expenses", to: "/expenses", icon: Receipt }],
+  },
+  {
+    label: "Accounting",
+    items: [
+      { label: "Party Ledger", to: "/party-ledger", icon: BookOpen },
+      { label: "Receivables", to: "/receivables", icon: HandCoins },
+      { label: "Payables", to: "/payables", icon: TrendingDown },
+    ],
   },
   {
     label: "Inventory",

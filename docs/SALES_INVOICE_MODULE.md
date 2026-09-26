@@ -7,12 +7,14 @@ embroidery services. This document covers the Sales Invoice module specifically;
 fields this module snapshots, and [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for how `due_date` is
 actually computed (§6 below only summarizes it).
 
-Deliberately **not** implemented by this module (see §11): a Party receivable ledger,
-double-entry accounting, e-invoice/e-way bill/GST filing, a payment gateway, recurring invoices,
-or multiple price lists. Purchase Bills, Payment In/Out, Expenses, Credit/Debit Notes, and
-Inventory (docs/INVENTORY_MODULE.md — `finalize_invoice()`/`cancel_invoice()` call into it) are
-now built. The module is designed so the rest of this list can be added later without reshaping
-what already exists — that's the point of the "future integration" notes throughout.
+Deliberately **not** implemented by this module (see §11): double-entry accounting,
+e-invoice/e-way bill/GST filing, a payment gateway, recurring invoices, or multiple price lists.
+Purchase Bills, Payment In/Out, Expenses, Credit/Debit Notes, Inventory
+(docs/INVENTORY_MODULE.md — `finalize_invoice()`/`cancel_invoice()` call into it), a Party
+receivable ledger (docs/PARTY_LEDGER_MODULE.md), and a Receivable aging view
+(docs/RECEIVABLE_PAYABLE_MODULE.md) are now built. The module is designed so the rest of this list
+can be added later without reshaping what already exists — that's the point of the "future
+integration" notes throughout.
 
 ## 1. Models (`backend/apps/sales/models.py`)
 
@@ -262,11 +264,11 @@ implemented today**:
   recompute_status_after_payment(invoice)` exists as the intended integration point: once Payment
   In is built, it should update `paid_amount` and call this function to persist the recomputed
   status, rather than reinventing the PAID/PARTIALLY_PAID/UNPAID logic elsewhere.
-- **Party receivable ledger.** There is no running "how much does this customer owe across all
-  their invoices" ledger/report yet — `apps.parties.services.party_has_transactions()` now
-  correctly reports `True` once a party has any invoice (wired in this module so Party
-  deactivation/deletion checks are accurate), but that's the only cross-module link that exists
-  so far.
+- **Party receivable ledger.** Now built — see docs/PARTY_LEDGER_MODULE.md (the running
+  "how much does this customer owe" view) and docs/RECEIVABLE_PAYABLE_MODULE.md (the outstanding +
+  aging view over open invoices specifically). Both read `SalesInvoice` directly, never a second
+  stored figure. `apps.parties.services.party_has_transactions()` also now checks every one of
+  Purchase Bills/Credit Notes/Debit Notes/Payment Out, not just Sales Invoices/Payment In.
 - **Inventory.** Now built — see docs/INVENTORY_MODULE.md. Finalizing an invoice creates a `SALE`
   stock movement for each `track_inventory` line (`apps.sales.services.finalize_invoice()` calls
   `apps.inventory.services.record_sales_invoice_movements()`); cancelling reverses them. A

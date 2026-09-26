@@ -310,21 +310,25 @@ docs/PAYMENT_OUT_MODULE.md), Expenses (direct business expenses, deliberately ne
 Purchase Bill or Payment Out — see docs/EXPENSE_MODULE.md), Credit Notes (sales-side credit
 against a Sales Invoice, deliberately never a payment — see docs/CREDIT_NOTE_MODULE.md), and Debit
 Notes (the purchase-side mirror image of Credit Notes, against Purchase Bills — see
-docs/DEBIT_NOTE_MODULE.md), and Inventory (a quantity-only stock ledger integrating with all four
-document types above plus a new Stock Adjustment document — see docs/INVENTORY_MODULE.md) are
-built. Still deliberately absent: inventory valuation (FIFO/LIFO/COGS), a Party receivable/payable
-ledger, double-entry accounting, and fine-grained permissions beyond the `role` field placeholder.
-Building these prematurely would mean guessing at requirements the schema doesn't need yet — the
-modules that exist establish the pattern (see §2.3/§2.6); follow it rather than inventing a new
-one. See
+docs/DEBIT_NOTE_MODULE.md), Inventory (a quantity-only stock ledger integrating with all four
+document types above plus a new Stock Adjustment document — see docs/INVENTORY_MODULE.md), and the
+Party Ledger (a derived, read-only view over all six document types above — never a second stored
+accounting system — see docs/PARTY_LEDGER_MODULE.md), and Receivable/Payable (an outstanding-
+balance + aging view over open Sales Invoices/Purchase Bills, also fully derived — see
+docs/RECEIVABLE_PAYABLE_MODULE.md) are built. Still deliberately absent: inventory valuation
+(FIFO/LIFO/COGS), double-entry accounting, a General Ledger/Chart of Accounts, and fine-grained
+permissions beyond the `role` field placeholder. Building these prematurely would mean guessing at
+requirements the schema doesn't need yet — the modules that exist establish the pattern (see
+§2.3/§2.6); follow it rather than inventing a new one. See
 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the intended order,
 [ITEMS_MODULE.md](ITEMS_MODULE.md) for Items, [PAYMENT_TERMS.md](PAYMENT_TERMS.md) for Payment
 Terms, [SALES_INVOICE_MODULE.md](SALES_INVOICE_MODULE.md) for Sales Invoices,
 [PURCHASE_BILL_MODULE.md](PURCHASE_BILL_MODULE.md) for Purchase Bills,
-[PAYMENT_IN_MODULE.md](PAYMENT_IN_MODULE.md) for Payment In (including its own §22 for the exact
-integration points a future Party ledger and Cash/Bank Book should hook into),
+[PAYMENT_IN_MODULE.md](PAYMENT_IN_MODULE.md) for Payment In,
 [PAYMENT_OUT_MODULE.md](PAYMENT_OUT_MODULE.md) for Payment Out,
 [EXPENSE_MODULE.md](EXPENSE_MODULE.md) for Expenses,
 [CREDIT_NOTE_MODULE.md](CREDIT_NOTE_MODULE.md) for Credit Notes,
-[DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md) for Debit Notes, and
-[INVENTORY_MODULE.md](INVENTORY_MODULE.md) for Inventory specifically.
+[DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md) for Debit Notes,
+[INVENTORY_MODULE.md](INVENTORY_MODULE.md) for Inventory,
+[PARTY_LEDGER_MODULE.md](PARTY_LEDGER_MODULE.md) for the Party Ledger, and
+[RECEIVABLE_PAYABLE_MODULE.md](RECEIVABLE_PAYABLE_MODULE.md) for Receivable/Payable specifically.

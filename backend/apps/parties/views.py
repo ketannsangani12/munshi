@@ -1,15 +1,25 @@
+from datetime import date
+
 from django.db.models import QuerySet
+from django.utils.dateparse import parse_date
 from rest_framework import filters, generics, permissions, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.pagination import StandardPageNumberPagination
 from apps.common.permissions import HasCompany
 
 from . import services
 from .models import Party
-from .serializers import PartyCreateUpdateSerializer, PartyDetailSerializer, PartyListSerializer
+from .serializers import (
+    PartyCreateUpdateSerializer,
+    PartyDetailSerializer,
+    PartyLedgerEntrySerializer,
+    PartyLedgerSummarySerializer,
+    PartyListSerializer,
+)
 
 TRUE_VALUES = {"true", "1", "yes"}
 FALSE_VALUES = {"false", "0", "no"}
@@ -105,11 +115,108 @@ class PartyDetailView(PartyQuerysetMixin, generics.RetrieveUpdateDestroyAPIView)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PartyLedgerView(PartyQuerysetMixin, APIView):
-    """GET /api/parties/{id}/ledger/ -> opening balance + (currently empty) transaction entries."""
+def _resolve_ledger_type(party: Party, requested: str | None) -> str:
+    """
+    A ``BOTH`` party must explicitly pick a perspective (spec §8/§22) —
+    its customer-side and supplier-side transactions are never combined
+    into one balance. A CUSTOMER-only/SUPPLIER-only party only ever has
+    one valid ledger_type, so it's used as the default and any mismatched
+    request is rejected rather than silently switched.
+    """
+    requested = (requested or "").upper() or None
+    if requested not in (None, "CUSTOMER", "SUPPLIER"):
+        raise ValidationError({"ledger_type": ["Must be CUSTOMER or SUPPLIER."]})
+
+    if party.party_type == Party.PartyType.BOTH:
+        if requested is None:
+            raise ValidationError(
+                {"ledger_type": ["Required for a party of type BOTH — choose CUSTOMER or SUPPLIER."]}
+            )
+        return requested
+
+    natural = "CUSTOMER" if party.party_type == Party.PartyType.CUSTOMER else "SUPPLIER"
+    if requested is not None and requested != natural:
+        raise ValidationError(
+            {"ledger_type": [f"This party is {party.get_party_type_display()} — ledger_type must be {natural}."]}
+        )
+    return natural
+
+
+def _parse_ledger_date(raw: str | None, field_name: str) -> date | None:
+    if not raw:
+        return None
+    parsed = parse_date(raw)
+    if parsed is None:
+        raise ValidationError({field_name: ["Enter a valid date (YYYY-MM-DD)."]})
+    return parsed
+
+
+class PartyLedgerQueryMixin(PartyQuerysetMixin):
+    """Shared query-param parsing for both ledger endpoints, so the two views can't drift apart."""
+
+    def _get_party(self, pk: int) -> Party:
+        return generics.get_object_or_404(self.get_base_queryset(), pk=pk)
+
+    def _parse_params(self, party: Party) -> dict:
+        params = self.request.query_params
+        return {
+            "ledger_type": _resolve_ledger_type(party, params.get("ledger_type")),
+            "from_date": _parse_ledger_date(params.get("from_date"), "from_date"),
+            "to_date": _parse_ledger_date(params.get("to_date"), "to_date"),
+        }
+
+
+class PartyLedgerListView(PartyLedgerQueryMixin, generics.GenericAPIView):
+    """
+    GET /api/parties/{id}/ledger/ -> paginated ledger entries (spec §23),
+    each carrying its own true running balance (spec §27 — computed over
+    the party's whole history, never just the visible page). Read-only:
+    a ledger entry is never created/edited/deleted directly (spec §35).
+    """
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+    serializer_class = PartyLedgerEntrySerializer
+    pagination_class = StandardPageNumberPagination
+
+    def get(self, request: Request, pk: int) -> Response:
+        party = self._get_party(pk)
+        parsed = self._parse_params(party)
+
+        entries = services.get_party_ledger_entries(
+            party, parsed["ledger_type"], from_date=parsed["from_date"], to_date=parsed["to_date"]
+        )
+        entries = services.filter_ledger_entries(
+            entries,
+            transaction_type=request.query_params.get("transaction_type"),
+            search=request.query_params.get("search", ""),
+        )
+
+        page = self.paginate_queryset(entries)
+        serializer = self.get_serializer(
+            page, many=True, context={**self.get_serializer_context(), "ledger_type": parsed["ledger_type"]}
+        )
+        return self.get_paginated_response(serializer.data)
+
+
+class PartyLedgerSummaryView(PartyLedgerQueryMixin, APIView):
+    """GET /api/parties/{id}/ledger/summary/ -> opening/closing balance + per-type totals (spec §21/§25/§29)."""
 
     permission_classes = [permissions.IsAuthenticated, HasCompany]
 
     def get(self, request: Request, pk: int) -> Response:
-        party = generics.get_object_or_404(self.get_base_queryset(), pk=pk)
-        return Response(services.build_party_ledger(party))
+        party = self._get_party(pk)
+        parsed = self._parse_params(party)
+
+        summary = services.get_party_ledger_summary(
+            party, parsed["ledger_type"], from_date=parsed["from_date"], to_date=parsed["to_date"]
+        )
+        serializer = PartyLedgerSummarySerializer(
+            summary,
+            context={
+                "party": party,
+                "ledger_type": parsed["ledger_type"],
+                "from_date": parsed["from_date"],
+                "to_date": parsed["to_date"],
+            },
+        )
+        return Response(serializer.data)

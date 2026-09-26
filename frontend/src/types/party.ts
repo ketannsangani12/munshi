@@ -33,6 +33,8 @@ export interface Party extends PartyListItem {
   shipping_country: string;
   pan: string;
   credit_limit: string;
+  /** The date opening_balance is as of; null predates any transaction — see the Party Ledger. */
+  opening_balance_date: string | null;
   /** This party's own payment term override, or null to use the company default. */
   payment_term: number | null;
   /** Resolved (party override, else company default) — see apps.settings.services.resolve_payment_term. */
@@ -69,6 +71,7 @@ export interface PartyPayload {
   pan: string;
   opening_balance: number;
   opening_balance_type: OpeningBalanceType;
+  opening_balance_date: string | null;
   credit_limit: number;
   /** null = use the company default payment term (never silently copies its days). */
   payment_term: number | null;
@@ -83,16 +86,6 @@ export interface PartyListParams {
   ordering?: string;
   page?: number;
   page_size?: number;
-}
-
-/** Placeholder ledger structure until Sales/Purchase/Payment modules exist. */
-export interface PartyLedgerResponse {
-  party: { id: number; name: string };
-  opening_balance: string;
-  opening_balance_type: OpeningBalanceType;
-  entries: unknown[];
-  closing_balance: string;
-  closing_balance_type: OpeningBalanceType;
 }
 
 export const PARTY_TYPE_LABELS: Record<PartyType, string> = {

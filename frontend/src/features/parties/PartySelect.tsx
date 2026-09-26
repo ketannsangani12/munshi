@@ -15,6 +15,13 @@ interface PartySelectProps {
   onChange: (partyId: number | null, party: PartyListItem | null) => void;
   /** Restrict to parties usable as a customer or a supplier ("BOTH" parties match either). Omit to show all. */
   filterType?: "CUSTOMER" | "SUPPLIER";
+  /**
+   * Display name to show for ``value`` before the popover has ever been
+   * opened (so its own search hasn't fetched the matching row yet) — e.g.
+   * when a page preselects a party from a URL param rather than from a
+   * user interacting with this dropdown itself.
+   */
+  valueLabel?: string;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -29,6 +36,7 @@ export function PartySelect({
   value,
   onChange,
   filterType,
+  valueLabel,
   placeholder = "Select a party...",
   disabled = false,
 }: PartySelectProps) {
@@ -51,6 +59,7 @@ export function PartySelect({
   });
 
   const selectedParty = parties.find((party) => party.id === value) ?? null;
+  const displayName = selectedParty?.name ?? (value !== null ? valueLabel : undefined);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -63,8 +72,8 @@ export function PartySelect({
           disabled={disabled}
           className="w-full justify-between font-normal"
         >
-          <span className={cn(!selectedParty && "text-muted-foreground")}>
-            {selectedParty?.name ?? placeholder}
+          <span className={cn(!displayName && "text-muted-foreground")}>
+            {displayName ?? placeholder}
           </span>
           <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
         </Button>

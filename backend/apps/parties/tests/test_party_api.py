@@ -480,17 +480,40 @@ class PartyFilteringTests(PartyApiTestCase):
 
 
 class PartyLedgerTests(PartyApiTestCase):
-    def test_ledger_returns_placeholder_structure(self) -> None:
+    """
+    Smoke tests for the ledger list/summary endpoints against a party with
+    no real transactions yet — full ledger-content coverage (Sales
+    Invoice/Payment In/Credit Note/Purchase Bill/Payment Out/Debit Note,
+    date ranges, pagination, BOTH parties, company isolation) lives in
+    test_party_ledger_services.py / test_party_ledger_api.py.
+    """
+
+    def ledger_summary_url(self, pk: int) -> str:
+        return reverse("parties:party-ledger-summary", args=[pk])
+
+    def test_ledger_list_returns_opening_balance_entry_for_empty_history(self) -> None:
         response = self.client.get(self.ledger_url(self.party.id))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["party"]["id"], self.party.id)
-        self.assertEqual(response.data["opening_balance"], self.party.opening_balance)
-        self.assertEqual(response.data["opening_balance_type"], "RECEIVABLE")
-        self.assertEqual(response.data["entries"], [])
-        self.assertEqual(response.data["closing_balance"], self.party.opening_balance)
+        self.assertEqual(response.data["count"], 1)
+        opening = response.data["results"][0]
+        self.assertEqual(opening["entry_type"], "OPENING_BALANCE")
+        self.assertEqual(opening["balance"], str(self.party.opening_balance))
+
+    def test_ledger_summary_matches_opening_balance_for_empty_history(self) -> None:
+        response = self.client.get(self.ledger_summary_url(self.party.id))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["opening_balance"], str(self.party.opening_balance))
+        self.assertEqual(response.data["closing_balance"], str(self.party.opening_balance))
+        self.assertEqual(response.data["opening_balance_label"], "Receivable")
 
     def test_ledger_for_another_companys_party_404s(self) -> None:
         response = self.client.get(self.ledger_url(self.other_party.id))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_ledger_summary_for_another_companys_party_404s(self) -> None:
+        response = self.client.get(self.ledger_summary_url(self.other_party.id))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

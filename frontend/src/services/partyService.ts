@@ -1,12 +1,6 @@
 import { apiClient } from "./apiClient";
 import type { PaginatedResponse } from "@/types/api";
-import type {
-  Party,
-  PartyLedgerResponse,
-  PartyListItem,
-  PartyListParams,
-  PartyPayload,
-} from "@/types/party";
+import type { Party, PartyListItem, PartyListParams, PartyPayload } from "@/types/party";
 
 /** GET /api/parties/ */
 export async function listParties(
@@ -37,10 +31,4 @@ export async function updateParty(id: number, payload: Partial<PartyPayload>): P
 /** DELETE /api/parties/{id}/ — rejected by the backend if the party has transactions. */
 export async function deleteParty(id: number): Promise<void> {
   await apiClient.delete(`/parties/${id}/`);
-}
-
-/** GET /api/parties/{id}/ledger/ */
-export async function getPartyLedger(id: number): Promise<PartyLedgerResponse> {
-  const { data } = await apiClient.get<PartyLedgerResponse>(`/parties/${id}/ledger/`);
-  return data;
 }

@@ -292,8 +292,11 @@ Adjusted/Remaining Credit instead of Paid/Balance.
   unrealized customer credit (§9) — deliberately out of scope; the data
   (`remaining_amount`) is preserved for a future feature.
 - No per-action permission granularity beyond company membership, no
-  Party Ledger/Reports integration — consistent with every other module
-  here and explicitly out of scope for this task.
+  Reports integration — consistent with every other module here and
+  explicitly out of scope for this task. The Party Ledger
+  (docs/PARTY_LEDGER_MODULE.md) does read from this module: a RECORDED/
+  adjusted Credit Note appears there as a credit against the customer,
+  cancelled ones don't.
 - Inventory effect: **opt-in**, not automatic — recording a credit note
   only moves stock when `return_to_stock` is explicitly checked (a
   purely financial credit note, e.g. a price correction, never touches
