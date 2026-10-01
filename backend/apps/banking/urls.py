@@ -5,6 +5,8 @@ from .views import (
     BankAccountListCreateView,
     BankAccountSummaryView,
     BankAccountTransactionsView,
+    BankLedgerPDFView,
+    BankLedgerView,
 )
 
 app_name = "banking"
@@ -18,4 +20,6 @@ urlpatterns = [
         BankAccountTransactionsView.as_view(),
         name="account-transactions",
     ),
+    path("ledger/", BankLedgerView.as_view(), name="ledger"),
+    path("ledger/pdf/", BankLedgerPDFView.as_view(), name="ledger-pdf"),
 ]

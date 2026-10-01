@@ -37,7 +37,7 @@ class PaymentInQuerysetMixin:
         # leaking its existence.
         return (
             PaymentIn.objects.filter(company=self.request.user.company)
-            .select_related("party", "created_by")
+            .select_related("party", "created_by", "bank_account")
             .prefetch_related("allocations", "allocations__invoice")
         )
 
@@ -199,7 +199,7 @@ class PaymentOutQuerysetMixin:
         # leaking its existence.
         return (
             PaymentOut.objects.filter(company=self.request.user.company)
-            .select_related("party", "created_by")
+            .select_related("party", "created_by", "bank_account")
             .prefetch_related("allocations", "allocations__purchase_bill")
         )
 

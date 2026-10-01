@@ -121,7 +121,7 @@ class ExpenseQuerysetMixin:
         # queryset's point of view, so a mismatched id 404s instead of
         # leaking its existence.
         return Expense.objects.filter(company=self.request.user.company).select_related(
-            "category", "party", "created_by"
+            "category", "party", "created_by", "bank_account"
         )
 
 

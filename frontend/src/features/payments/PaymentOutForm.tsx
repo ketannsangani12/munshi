@@ -22,7 +22,7 @@ import { BankAccountSelect } from "@/features/banking/BankAccountSelect";
 import { PartySelect } from "@/features/parties/PartySelect";
 import { toApiError } from "@/services/apiClient";
 import { getOutstandingPurchaseBills } from "@/services/purchaseBillService";
-import { allowedAccountTypeForMode } from "@/types/bankAccount";
+import { allowedAccountTypeForMode, modeRequiresAccount } from "@/types/bankAccount";
 import { PAYMENT_MODE_LABELS } from "@/types/payment";
 
 import {
@@ -214,7 +214,9 @@ export function PaymentOutForm({ defaultValues, onSubmit, allowPay = true }: Pay
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="bank_account">Account</Label>
+            <Label htmlFor="bank_account">
+              Account{modeRequiresAccount(paymentMode) ? " *" : ""}
+            </Label>
             <Controller
               control={control}
               name="bank_account"

@@ -315,7 +315,10 @@ document types above plus a new Stock Adjustment document — see docs/INVENTORY
 Party Ledger (a derived, read-only view over all six document types above — never a second stored
 accounting system — see docs/PARTY_LEDGER_MODULE.md), and Receivable/Payable (an outstanding-
 balance + aging view over open Sales Invoices/Purchase Bills, also fully derived — see
-docs/RECEIVABLE_PAYABLE_MODULE.md) are built. Still deliberately absent: inventory valuation
+docs/RECEIVABLE_PAYABLE_MODULE.md), and Banking Phase 1 (bank/cash accounts with balances derived
+from Payment In/Out and Expenses — see docs/BANKING_MODULE.md), and Reports Phase 1 (twelve
+read-only reports derived from all of the above — see docs/REPORTS_MODULE.md) are built. Still
+deliberately absent: Profit & Loss, Trial Balance, Balance Sheet, inventory valuation
 (FIFO/LIFO/COGS), double-entry accounting, a General Ledger/Chart of Accounts, and fine-grained
 permissions beyond the `role` field placeholder. Building these prematurely would mean guessing at
 requirements the schema doesn't need yet — the modules that exist establish the pattern (see
@@ -330,5 +333,7 @@ Terms, [SALES_INVOICE_MODULE.md](SALES_INVOICE_MODULE.md) for Sales Invoices,
 [CREDIT_NOTE_MODULE.md](CREDIT_NOTE_MODULE.md) for Credit Notes,
 [DEBIT_NOTE_MODULE.md](DEBIT_NOTE_MODULE.md) for Debit Notes,
 [INVENTORY_MODULE.md](INVENTORY_MODULE.md) for Inventory,
-[PARTY_LEDGER_MODULE.md](PARTY_LEDGER_MODULE.md) for the Party Ledger, and
-[RECEIVABLE_PAYABLE_MODULE.md](RECEIVABLE_PAYABLE_MODULE.md) for Receivable/Payable specifically.
+[PARTY_LEDGER_MODULE.md](PARTY_LEDGER_MODULE.md) for the Party Ledger,
+[RECEIVABLE_PAYABLE_MODULE.md](RECEIVABLE_PAYABLE_MODULE.md) for Receivable/Payable,
+[BANKING_MODULE.md](BANKING_MODULE.md) for Banking, and
+[REPORTS_MODULE.md](REPORTS_MODULE.md) for Reports specifically.

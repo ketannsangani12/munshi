@@ -241,9 +241,17 @@ class BankAccountTransactionSerializer(serializers.Serializer):
     id = serializers.CharField()
     entry_type = serializers.CharField()
     entry_type_display = serializers.CharField()
+    # Bank Ledger spec's field names (§35) — same values as entry_type/
+    # entry_type_display/reference_id, kept alongside so existing consumers
+    # of this shape keep working.
+    transaction_type = serializers.CharField(source="entry_type")
+    transaction_type_label = serializers.CharField(source="entry_type_display")
+    transaction_id = serializers.IntegerField(source="reference_id", allow_null=True)
     transaction_date = serializers.DateField(allow_null=True)
     transaction_number = serializers.CharField()
     description = serializers.CharField()
+    party_name = serializers.CharField(allow_blank=True)
+    payment_mode = serializers.CharField(allow_blank=True)
     money_in = serializers.DecimalField(max_digits=14, decimal_places=2)
     money_out = serializers.DecimalField(max_digits=14, decimal_places=2)
     balance = serializers.DecimalField(max_digits=14, decimal_places=2)

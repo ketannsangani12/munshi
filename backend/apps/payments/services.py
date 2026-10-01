@@ -295,6 +295,19 @@ def update_payment_in(
     return payment
 
 
+def _validate_finalize_account(payment: PaymentIn | PaymentOut) -> None:
+    from apps.banking import services as banking_services
+
+    try:
+        banking_services.validate_finalize_account(
+            bank_account_id=payment.bank_account_id,
+            company=payment.company,
+            payment_mode=payment.payment_mode,
+        )
+    except banking_services.BankingValidationError as exc:
+        raise PaymentValidationError(exc.errors) from exc
+
+
 def receive_payment_in(payment: PaymentIn) -> PaymentIn:
     """
     DRAFT -> RECEIVED: the moment this payment becomes a real financial
@@ -310,6 +323,7 @@ def receive_payment_in(payment: PaymentIn) -> PaymentIn:
         raise PaymentValidationError({"non_field_errors": ["Only draft payments can be received."]})
 
     with transaction.atomic():
+        _validate_finalize_account(payment)
         existing = [
             {"invoice": allocation.invoice, "amount": allocation.amount}
             for allocation in payment.allocations.select_related("invoice").all()
@@ -587,6 +601,7 @@ def pay_payment_out(payment: PaymentOut) -> PaymentOut:
         raise PaymentValidationError({"non_field_errors": ["Only draft payments can be paid."]})
 
     with transaction.atomic():
+        _validate_finalize_account(payment)
         existing = [
             {"purchase_bill": allocation.purchase_bill, "amount": allocation.amount}
             for allocation in payment.allocations.select_related("purchase_bill").all()

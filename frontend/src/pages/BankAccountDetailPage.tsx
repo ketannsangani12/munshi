@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
+import { Pencil, Power, PowerOff, ScrollText, Trash2 } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
@@ -22,16 +22,9 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { BankAccountStatusBadge } from "@/features/banking/BankAccountStatusBadge";
 import { BankAccountTypeBadge } from "@/features/banking/BankAccountTypeBadge";
+import { BankLedgerTable } from "@/features/banking/BankLedgerTable";
 import { toApiError } from "@/services/apiClient";
 import {
   deleteBankAccount,
@@ -40,7 +33,7 @@ import {
   getBankAccountTransactions,
   updateBankAccount,
 } from "@/services/bankAccountService";
-import { TRANSACTION_DETAIL_ROUTES, type BankAccountTransactionType } from "@/types/bankAccount";
+import type { BankAccountTransactionType } from "@/types/bankAccount";
 
 const PAGE_SIZE = 20;
 
@@ -205,6 +198,13 @@ export default function BankAccountDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
+            onClick={() => navigate(`/banking/ledger?account=${account.id}`)}
+          >
+            <ScrollText className="size-4" />
+            View Ledger
+          </Button>
+          <Button
+            variant="outline"
             onClick={() => navigate(`/banking/accounts/${account.id}/edit`)}
           >
             <Pencil className="size-4" />
@@ -329,52 +329,7 @@ export default function BankAccountDetailPage() {
             <EmptyState title="No transactions in this range." />
           ) : (
             <>
-              <div className="overflow-x-auto rounded-lg border">
-                <Table className="min-w-[700px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Reference</TableHead>
-                      <TableHead className="text-right">Money In</TableHead>
-                      <TableHead className="text-right">Money Out</TableHead>
-                      <TableHead className="text-right">Balance</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {transactions?.results.map((row) => {
-                      const route =
-                        row.reference_id !== null
-                          ? TRANSACTION_DETAIL_ROUTES[row.reference_type]?.(row.reference_id)
-                          : undefined;
-                      return (
-                        <TableRow
-                          key={row.id}
-                          className={route ? "cursor-pointer" : undefined}
-                          onClick={() => route && navigate(route)}
-                        >
-                          <TableCell>
-                            {row.transaction_date ? formatDateOnly(row.transaction_date) : "—"}
-                          </TableCell>
-                          <TableCell>{row.entry_type_display}</TableCell>
-                          <TableCell className="font-medium">
-                            {row.transaction_number || "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {Number(row.money_in) > 0 ? formatCurrency(row.money_in) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {Number(row.money_out) > 0 ? formatCurrency(row.money_out) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right font-medium">
-                            {formatCurrency(row.balance)}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+              <BankLedgerTable rows={transactions?.results ?? []} compact />
 
               {transactions && (
                 <Pagination
@@ -386,7 +341,8 @@ export default function BankAccountDetailPage() {
               )}
 
               <p className="text-muted-foreground text-xs">
-                This is a preview of recent transactions, not the full Bank Ledger report.
+                A preview of this account's transactions. Open the full Bank Ledger for search,
+                party details and PDF download.
               </p>
             </>
           )}

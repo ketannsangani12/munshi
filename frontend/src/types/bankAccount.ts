@@ -81,20 +81,65 @@ export interface BankAccountSummary {
 export type BankAccountTransactionType =
   "OPENING_BALANCE" | "PAYMENT_IN" | "PAYMENT_OUT" | "EXPENSE";
 
-/** One row of GET /api/banking/accounts/{id}/transactions/ (BankAccountTransactionSerializer). */
+/**
+ * One ledger row (BankAccountTransactionSerializer) — returned by both
+ * GET /api/banking/ledger/ and GET /api/banking/accounts/{id}/transactions/.
+ */
 export interface BankAccountTransaction {
   id: string;
   entry_type: BankAccountTransactionType;
   entry_type_display: string;
+  transaction_type: BankAccountTransactionType;
+  transaction_type_label: string;
+  transaction_id: number | null;
   transaction_date: string | null;
   transaction_number: string;
   description: string;
+  party_name: string;
+  payment_mode: string;
   money_in: string;
   money_out: string;
   balance: string;
   reference_type: string;
   reference_id: number | null;
 }
+
+/** Account block on GET /api/banking/ledger/ — account number only ever masked. */
+export interface BankLedgerAccount {
+  id: number;
+  account_name: string;
+  account_type: BankAccountType;
+  bank_name: string;
+  masked_account_number: string;
+  is_active: boolean;
+}
+
+/** GET /api/banking/ledger/ — the standard paginated envelope plus account + whole-range summary. */
+export interface BankLedgerResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: BankAccountTransaction[];
+  account: BankLedgerAccount;
+  summary: BankAccountSummary;
+}
+
+export interface BankLedgerParams {
+  account: number;
+  from_date?: string;
+  to_date?: string;
+  transaction_type?: BankAccountTransactionType;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export const BANK_TRANSACTION_TYPE_LABELS: Record<BankAccountTransactionType, string> = {
+  OPENING_BALANCE: "Opening Balance",
+  PAYMENT_IN: "Payment In",
+  PAYMENT_OUT: "Payment Out",
+  EXPENSE: "Expense",
+};
 
 export interface BankAccountTransactionParams {
   from_date?: string;

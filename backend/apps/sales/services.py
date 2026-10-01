@@ -132,6 +132,44 @@ def _compute_line_tax(
     return Decimal("0.00"), Decimal("0.00"), Decimal("0.00")
 
 
+def allocate_document_tax(
+    lines: list[dict[str, Any]],
+    *,
+    subtotal: Decimal,
+    invoice_discount_amount: Decimal,
+    tax_mode: str,
+) -> list[dict[str, Any]]:
+    """
+    Each line's tax after its share of the document-level discount — the
+    step ``calculate_invoice_totals`` sums into the header CGST/SGST/IGST.
+    ``lines`` need only ``taxable_amount`` and ``gst_rate``. Exposed so the
+    GST report can break a stored document down by rate with exactly the
+    arithmetic that produced its stored tax, instead of re-deriving it.
+    """
+    shares = []
+    for line in lines:
+        if subtotal > 0:
+            discount_share = round_money(
+                invoice_discount_amount * line["taxable_amount"] / subtotal
+            )
+        else:
+            discount_share = Decimal("0.00")
+        effective_taxable = max(line["taxable_amount"] - discount_share, Decimal("0.00"))
+        cgst, sgst, igst = _compute_line_tax(
+            taxable_amount=effective_taxable, gst_rate=line["gst_rate"], tax_mode=tax_mode
+        )
+        shares.append(
+            {
+                "gst_rate": line["gst_rate"],
+                "taxable_amount": effective_taxable,
+                "cgst_amount": cgst,
+                "sgst_amount": sgst,
+                "igst_amount": igst,
+            }
+        )
+    return shares
+
+
 def calculate_invoice_totals(
     *,
     tax_mode: str,
@@ -233,20 +271,15 @@ def calculate_invoice_totals(
     invoice_taxable_amount = subtotal - invoice_discount_amount
 
     cgst_total = sgst_total = igst_total = Decimal("0.00")
-    for line in computed_lines:
-        if subtotal > 0:
-            discount_share = round_money(
-                invoice_discount_amount * line["taxable_amount"] / subtotal
-            )
-        else:
-            discount_share = Decimal("0.00")
-        effective_taxable = max(line["taxable_amount"] - discount_share, Decimal("0.00"))
-        cgst, sgst, igst = _compute_line_tax(
-            taxable_amount=effective_taxable, gst_rate=line["gst_rate"], tax_mode=tax_mode
-        )
-        cgst_total += cgst
-        sgst_total += sgst
-        igst_total += igst
+    for share in allocate_document_tax(
+        computed_lines,
+        subtotal=subtotal,
+        invoice_discount_amount=invoice_discount_amount,
+        tax_mode=tax_mode,
+    ):
+        cgst_total += share["cgst_amount"]
+        sgst_total += share["sgst_amount"]
+        igst_total += share["igst_amount"]
 
     tax_total = cgst_total + sgst_total + igst_total
     grand_total = invoice_taxable_amount + tax_total

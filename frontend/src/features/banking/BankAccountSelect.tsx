@@ -10,6 +10,14 @@ import {
 import { listBankAccounts } from "@/services/bankAccountService";
 import type { BankAccountType } from "@/types/bankAccount";
 
+function formatCurrency(amount: string): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(amount));
+}
+
 interface BankAccountSelectProps {
   value: number | null;
   onChange: (accountId: number | null) => void;
@@ -52,32 +60,41 @@ export function BankAccountSelect({
     return true;
   });
   const isEmpty = !isLoading && accounts.length === 0;
+  const selected = accounts.find((account) => account.id === value);
 
   return (
-    <Select
-      value={value !== null ? String(value) : undefined}
-      onValueChange={(next) => onChange(Number(next))}
-      disabled={disabled || isLoading || isEmpty}
-    >
-      <SelectTrigger id={id} {...ariaProps}>
-        <SelectValue
-          placeholder={
-            isLoading
-              ? "Loading accounts..."
-              : isEmpty
-                ? "No accounts yet — add one under Banking"
-                : "Select an account..."
-          }
-        />
-      </SelectTrigger>
-      <SelectContent>
-        {accounts.map((account) => (
-          <SelectItem key={account.id} value={String(account.id)}>
-            {account.account_name}
-            {!account.is_active && " (Inactive)"}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="space-y-1">
+      <Select
+        value={value !== null ? String(value) : undefined}
+        onValueChange={(next) => onChange(Number(next))}
+        disabled={disabled || isLoading || isEmpty}
+      >
+        <SelectTrigger id={id} {...ariaProps}>
+          <SelectValue
+            placeholder={
+              isLoading
+                ? "Loading accounts..."
+                : isEmpty
+                  ? "No accounts yet — add one under Banking"
+                  : "Select an account..."
+            }
+          />
+        </SelectTrigger>
+        <SelectContent>
+          {accounts.map((account) => (
+            <SelectItem key={account.id} value={String(account.id)}>
+              {account.account_name}
+              {!account.is_active && " (Inactive)"}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {/* Informational only — the backend recomputes the balance itself. */}
+      {selected && (
+        <p className="text-muted-foreground text-xs">
+          Current balance: {formatCurrency(selected.current_balance)}
+        </p>
+      )}
+    </div>
   );
 }

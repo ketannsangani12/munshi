@@ -200,7 +200,17 @@ def record_expense(expense: Expense) -> Expense:
             {"non_field_errors": ["Only draft expenses can be recorded."]}
         )
 
+    from apps.banking import services as banking_services
+
     with transaction.atomic():
+        try:
+            banking_services.validate_finalize_account(
+                bank_account_id=expense.bank_account_id,
+                company=expense.company,
+                payment_mode=expense.payment_mode,
+            )
+        except banking_services.BankingValidationError as exc:
+            raise ExpenseCalculationError(exc.errors) from exc
         expense.status = Expense.Status.RECORDED
         expense.save(update_fields=["status", "updated_at"])
     return expense

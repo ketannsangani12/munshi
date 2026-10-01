@@ -79,6 +79,31 @@ def get_stock_as_of(item: Item, as_of_date) -> Decimal:
     return total or Decimal("0.000")
 
 
+STOCK_STATUSES = ("IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK")
+
+
+def stock_status(quantity: Decimal, minimum_stock_level: Decimal) -> str:
+    """OUT_OF_STOCK at or below zero, LOW_STOCK at or below the item's minimum, else IN_STOCK."""
+    if quantity <= 0:
+        return "OUT_OF_STOCK"
+    if quantity <= minimum_stock_level:
+        return "LOW_STOCK"
+    return "IN_STOCK"
+
+
+def stock_status_q(status: str, *, quantity_field: str = "current_stock") -> models.Q:
+    """``stock_status`` as a queryset filter on ``quantity_field`` (a field or annotation)."""
+    if status == "OUT_OF_STOCK":
+        return models.Q(**{f"{quantity_field}__lte": 0})
+    if status == "LOW_STOCK":
+        return models.Q(**{f"{quantity_field}__gt": 0}) & models.Q(
+            **{f"{quantity_field}__lte": models.F("minimum_stock_level")}
+        )
+    if status == "IN_STOCK":
+        return models.Q(**{f"{quantity_field}__gt": models.F("minimum_stock_level")})
+    raise ValueError(f"Unknown stock status: {status}")
+
+
 def recompute_current_stock(item: Item) -> Item:
     """
     Authoritatively rebuild ``item.current_stock`` from the movement

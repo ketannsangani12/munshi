@@ -161,6 +161,65 @@ def _bucket_sum_filters(as_of_date: date) -> dict[str, Q]:
     }
 
 
+def _summarize_aging(queryset: QuerySet, *, as_of_date: date) -> dict:
+    """
+    Bucket sums for an already-filtered open-document queryset (one carrying
+    the ``outstanding`` annotation). The total is added up from the buckets,
+    so Total = Not Due + Due Today + Overdue holds by construction (§36).
+    """
+    filters = _bucket_sum_filters(as_of_date)
+    aggregates = queryset.aggregate(
+        not_due=Coalesce(Sum("outstanding", filter=filters[AgingBucket.NOT_DUE]), ZERO),
+        due_today=Coalesce(Sum("outstanding", filter=filters[AgingBucket.DUE_TODAY]), ZERO),
+        overdue_1_30=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_1_30]), ZERO),
+        overdue_31_60=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_31_60]), ZERO),
+        overdue_61_90=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_61_90]), ZERO),
+        overdue_91_180=Coalesce(
+            Sum("outstanding", filter=filters[AgingBucket.OVERDUE_91_180]), ZERO
+        ),
+        overdue_180_plus=Coalesce(
+            Sum("outstanding", filter=filters[AgingBucket.OVERDUE_180_PLUS]), ZERO
+        ),
+        parties_with_outstanding=Count("party_id", distinct=True),
+    )
+    overdue = (
+        aggregates["overdue_1_30"]
+        + aggregates["overdue_31_60"]
+        + aggregates["overdue_61_90"]
+        + aggregates["overdue_91_180"]
+        + aggregates["overdue_180_plus"]
+    )
+    return {
+        "as_of_date": as_of_date,
+        "total": aggregates["not_due"] + aggregates["due_today"] + overdue,
+        "not_due": aggregates["not_due"],
+        "due_today": aggregates["due_today"],
+        "overdue": overdue,
+        "overdue_1_30": aggregates["overdue_1_30"],
+        "overdue_31_60": aggregates["overdue_31_60"],
+        "overdue_61_90": aggregates["overdue_61_90"],
+        "overdue_91_180": aggregates["overdue_91_180"],
+        "overdue_180_plus": aggregates["overdue_180_plus"],
+        "parties_with_outstanding": aggregates["parties_with_outstanding"],
+    }
+
+
+def summarize_receivables(queryset: QuerySet, *, as_of_date: date) -> dict:
+    """``get_receivable_summary``'s figures for any filtered ``get_receivable_queryset``."""
+    summary = _summarize_aging(queryset, as_of_date=as_of_date)
+    summary["total_receivable"] = summary.pop("total")
+    summary["customers_with_outstanding"] = summary.pop("parties_with_outstanding")
+    return summary
+
+
+def summarize_payables(queryset: QuerySet, *, as_of_date: date) -> dict:
+    """``get_payable_summary``'s figures for any filtered ``get_payable_queryset``."""
+    summary = _summarize_aging(queryset, as_of_date=as_of_date)
+    summary["total_payable"] = summary.pop("total")
+    summary["suppliers_with_outstanding"] = summary.pop("parties_with_outstanding")
+    return summary
+
+
 # ---------------------------------------------------------------------------
 # Receivable (customer side — Sales Invoice / Payment In / Credit Note)
 # ---------------------------------------------------------------------------
@@ -209,40 +268,7 @@ def get_receivable_summary(
     if to_date is not None:
         queryset = queryset.filter(invoice_date__lte=to_date)
 
-    filters = _bucket_sum_filters(as_of_date)
-    aggregates = queryset.aggregate(
-        not_due=Coalesce(Sum("outstanding", filter=filters[AgingBucket.NOT_DUE]), ZERO),
-        due_today=Coalesce(Sum("outstanding", filter=filters[AgingBucket.DUE_TODAY]), ZERO),
-        overdue_1_30=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_1_30]), ZERO),
-        overdue_31_60=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_31_60]), ZERO),
-        overdue_61_90=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_61_90]), ZERO),
-        overdue_91_180=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_91_180]), ZERO),
-        overdue_180_plus=Coalesce(
-            Sum("outstanding", filter=filters[AgingBucket.OVERDUE_180_PLUS]), ZERO
-        ),
-        customers_with_outstanding=Count("party_id", distinct=True),
-    )
-    overdue = (
-        aggregates["overdue_1_30"]
-        + aggregates["overdue_31_60"]
-        + aggregates["overdue_61_90"]
-        + aggregates["overdue_91_180"]
-        + aggregates["overdue_180_plus"]
-    )
-    total_receivable = aggregates["not_due"] + aggregates["due_today"] + overdue
-    return {
-        "as_of_date": as_of_date,
-        "total_receivable": total_receivable,
-        "not_due": aggregates["not_due"],
-        "due_today": aggregates["due_today"],
-        "overdue": overdue,
-        "overdue_1_30": aggregates["overdue_1_30"],
-        "overdue_31_60": aggregates["overdue_31_60"],
-        "overdue_61_90": aggregates["overdue_61_90"],
-        "overdue_91_180": aggregates["overdue_91_180"],
-        "overdue_180_plus": aggregates["overdue_180_plus"],
-        "customers_with_outstanding": aggregates["customers_with_outstanding"],
-    }
+    return summarize_receivables(queryset, as_of_date=as_of_date)
 
 
 def get_receivable_customers(
@@ -337,40 +363,7 @@ def get_payable_summary(
     if to_date is not None:
         queryset = queryset.filter(bill_date__lte=to_date)
 
-    filters = _bucket_sum_filters(as_of_date)
-    aggregates = queryset.aggregate(
-        not_due=Coalesce(Sum("outstanding", filter=filters[AgingBucket.NOT_DUE]), ZERO),
-        due_today=Coalesce(Sum("outstanding", filter=filters[AgingBucket.DUE_TODAY]), ZERO),
-        overdue_1_30=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_1_30]), ZERO),
-        overdue_31_60=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_31_60]), ZERO),
-        overdue_61_90=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_61_90]), ZERO),
-        overdue_91_180=Coalesce(Sum("outstanding", filter=filters[AgingBucket.OVERDUE_91_180]), ZERO),
-        overdue_180_plus=Coalesce(
-            Sum("outstanding", filter=filters[AgingBucket.OVERDUE_180_PLUS]), ZERO
-        ),
-        suppliers_with_outstanding=Count("party_id", distinct=True),
-    )
-    overdue = (
-        aggregates["overdue_1_30"]
-        + aggregates["overdue_31_60"]
-        + aggregates["overdue_61_90"]
-        + aggregates["overdue_91_180"]
-        + aggregates["overdue_180_plus"]
-    )
-    total_payable = aggregates["not_due"] + aggregates["due_today"] + overdue
-    return {
-        "as_of_date": as_of_date,
-        "total_payable": total_payable,
-        "not_due": aggregates["not_due"],
-        "due_today": aggregates["due_today"],
-        "overdue": overdue,
-        "overdue_1_30": aggregates["overdue_1_30"],
-        "overdue_31_60": aggregates["overdue_31_60"],
-        "overdue_61_90": aggregates["overdue_61_90"],
-        "overdue_91_180": aggregates["overdue_91_180"],
-        "overdue_180_plus": aggregates["overdue_180_plus"],
-        "suppliers_with_outstanding": aggregates["suppliers_with_outstanding"],
-    }
+    return summarize_payables(queryset, as_of_date=as_of_date)
 
 
 def get_payable_suppliers(company: Company, *, as_of_date: date, search: str = "") -> list[dict]:

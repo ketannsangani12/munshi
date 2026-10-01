@@ -183,6 +183,8 @@ class Expense(TimeStampedModel):
             models.Index(fields=["company", "party"]),
             models.Index(fields=["company", "payment_mode"]),
             models.Index(fields=["expense_number"]),
+            # Bank Ledger / balance queries: bank_account + effective status + date range.
+            models.Index(fields=["bank_account", "status", "expense_date"]),
         ]
         constraints = [
             models.UniqueConstraint(

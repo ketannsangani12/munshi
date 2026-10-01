@@ -95,7 +95,7 @@ class PayableTestBase(TestCase):
             party=party,
             payment_date=payment_date or timezone.localdate(),
             amount=amount,
-            payment_mode="CASH",
+            payment_mode="OTHER",
             reference_number="",
             notes="",
             allocations=allocations or [],

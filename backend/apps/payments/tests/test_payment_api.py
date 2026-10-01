@@ -481,7 +481,11 @@ class BankAccountIntegrationTests(PaymentInApiTestCase):
             notes="",
             allocations=[],
         )
-        payment_services.receive_payment_in(legacy_payment)
+        # A true legacy row was RECEIVED before Banking existed, so it never
+        # passes through today's receive_payment_in (which now requires an
+        # account for CASH) — simulate that pre-migration state directly.
+        PaymentIn.objects.filter(pk=legacy_payment.pk).update(status=PaymentIn.Status.RECEIVED)
+        legacy_payment.refresh_from_db()
         self.assertIsNone(legacy_payment.bank_account_id)
         self.assertEqual(banking_services.get_account_balance(self.cash_account), Decimal("0.00"))
 

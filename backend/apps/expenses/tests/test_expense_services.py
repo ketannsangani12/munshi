@@ -152,6 +152,11 @@ class LifecycleTests(TestCase):
             email="owner@lifecycle.test", password="Str0ng-Passw0rd!", company=self.company
         )
         self.category = ExpenseCategory.objects.get(company=self.company, name="Electricity")
+        from apps.banking.models import BankAccount
+
+        self.cash_account = BankAccount.objects.create(
+            company=self.company, account_name="Cash in Hand", account_type=BankAccount.AccountType.CASH
+        )
 
     def _create_draft(self, **overrides) -> Expense:
         defaults = dict(
@@ -160,6 +165,8 @@ class LifecycleTests(TestCase):
             expense_date=timezone.localdate(),
             category=self.category,
             amount=Decimal("8000"),
+            payment_mode=Expense.PaymentMode.CASH,
+            bank_account=self.cash_account,
             created_by=self.user,
         )
         defaults.update(overrides)

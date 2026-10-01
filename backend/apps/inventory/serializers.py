@@ -53,11 +53,7 @@ class InventoryListSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_stock_status(self, item: Item) -> str:
-        if item.current_stock <= 0:
-            return "OUT_OF_STOCK"
-        if item.current_stock <= item.minimum_stock_level:
-            return "LOW_STOCK"
-        return "IN_STOCK"
+        return services.stock_status(item.current_stock, item.minimum_stock_level)
 
 
 class StockDetailSerializer(serializers.ModelSerializer):
@@ -90,11 +86,7 @@ class StockDetailSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_stock_status(self, item: Item) -> str:
-        if item.current_stock <= 0:
-            return "OUT_OF_STOCK"
-        if item.current_stock <= item.minimum_stock_level:
-            return "LOW_STOCK"
-        return "IN_STOCK"
+        return services.stock_status(item.current_stock, item.minimum_stock_level)
 
     def get_total_stock_in(self, item: Item) -> Decimal:
         total = item.stock_movements.filter(quantity_change__gt=0).aggregate(

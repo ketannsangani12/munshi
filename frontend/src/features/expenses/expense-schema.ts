@@ -43,7 +43,7 @@ export const expenseSchema = z
     path: ["tax_mode"],
   })
   .refine((data) => data.bank_account > 0 || !modeRequiresAccount(data.payment_mode), {
-    message: "Select the bank/cash account this payment mode affects.",
+    message: "Please select a bank/cash account for this payment.",
     path: ["bank_account"],
   });
 

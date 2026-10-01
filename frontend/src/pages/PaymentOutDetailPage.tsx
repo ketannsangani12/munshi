@@ -200,7 +200,7 @@ export default function PaymentOutDetailPage() {
             label="Payment Mode"
             value={<PaymentModeBadge mode={payment.payment_mode} />}
           />
-          <InfoField label="Account" value={payment.bank_account?.account_name} />
+          <InfoField label="Account" value={payment.bank_account?.account_name ?? "Not assigned"} />
           <InfoField label="Reference Number" value={payment.reference_number} />
           <InfoField label="Total Amount" value={formatCurrency(payment.amount)} />
         </CardContent>

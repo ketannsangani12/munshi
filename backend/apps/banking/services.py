@@ -50,6 +50,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
+from django.db.models import F, Sum
+from django.db.models.functions import Coalesce
+
 from .models import BankAccount
 
 TransactionType = Literal["PAYMENT_IN", "PAYMENT_OUT", "EXPENSE"]
@@ -135,7 +138,7 @@ def validate_transaction_account(
     if account is None:
         if mode_requires_account(payment_mode):
             raise BankingValidationError(
-                {field: ["Select the bank/cash account this payment mode affects."]}
+                {field: ["Please select a bank/cash account for this payment."]}
             )
         return
 
@@ -144,7 +147,7 @@ def validate_transaction_account(
 
     if not account.is_active:
         raise BankingValidationError(
-            {field: ["This account is inactive and cannot be selected for new transactions."]}
+            {field: ["This bank/cash account is inactive and cannot be used for new transactions."]}
         )
 
     required_type = allowed_account_type_for_mode(payment_mode)
@@ -153,6 +156,23 @@ def validate_transaction_account(
         raise BankingValidationError(
             {field: [f"This payment mode requires a {label} account."]}
         )
+
+
+def validate_finalize_account(*, bank_account_id: int | None, company, payment_mode: str) -> None:
+    """
+    Re-run ``validate_transaction_account`` at the moment a draft becomes
+    effective (receive/pay/record), against the account's *current* state.
+    The draft-save check alone isn't enough: the account may have been
+    deactivated since, and drafts saved before Banking existed carry
+    ``bank_account=None`` even for modes that now require one (spec §53 —
+    new finalized transactions must follow the account rule).
+    """
+    account = (
+        BankAccount.objects.filter(pk=bank_account_id).first()
+        if bank_account_id is not None
+        else None
+    )
+    validate_transaction_account(account=account, company=company, payment_mode=payment_mode)
 
 
 # ---------------------------------------------------------------------------
@@ -223,24 +243,22 @@ def _opening_balance_effective(account: BankAccount, as_of_date: date | None) ->
 
 
 def _sum_effective_transactions(account: BankAccount, *, as_of_date: date | None) -> Decimal:
-    """Net effect (+in, -out) of every effective transaction linked to ``account``, optionally date-bounded."""
-    from apps.expenses.models import Expense
-    from apps.payments.models import PaymentIn, PaymentOut
-
-    payments_in = PaymentIn.objects.filter(bank_account=account, status=PaymentIn.Status.RECEIVED)
-    payments_out = PaymentOut.objects.filter(bank_account=account, status=PaymentOut.Status.PAID)
-    expenses = Expense.objects.filter(bank_account=account, status=Expense.Status.RECORDED)
-
-    if as_of_date is not None:
-        payments_in = payments_in.filter(payment_date__lte=as_of_date)
-        payments_out = payments_out.filter(payment_date__lte=as_of_date)
-        expenses = expenses.filter(expense_date__lte=as_of_date)
-
-    total_in = sum((row["amount"] for row in payments_in.values("amount")), Decimal("0.00"))
-    total_out = sum((row["amount"] for row in payments_out.values("amount")), Decimal("0.00"))
-    total_expense = sum((row["total_amount"] for row in expenses.values("total_amount")), Decimal("0.00"))
-
-    return total_in - total_out - total_expense
+    """
+    Net effect (+in, -out) of every effective transaction linked to
+    ``account``, optionally up to ``as_of_date`` — one database ``Sum()``
+    per source, driven by the same ``_ledger_sources`` table the ledger
+    rows come from, so the balance and the ledger can never disagree about
+    which records count.
+    """
+    zero = Decimal("0.00")
+    net = zero
+    for source in _ledger_sources():
+        queryset = source["queryset"].filter(bank_account=account)
+        if as_of_date is not None:
+            queryset = queryset.filter(**{f"{source['date_field']}__lte": as_of_date})
+        total = queryset.aggregate(total=Coalesce(Sum(source["amount_field"]), zero))["total"]
+        net += total if source["direction"] == "in" else -total
+    return net
 
 
 def get_account_balance(account: BankAccount) -> Decimal:
@@ -273,75 +291,100 @@ def get_account_balance_as_of(account: BankAccount, as_of_date: date | None) -> 
 # ---------------------------------------------------------------------------
 
 
-def _collect_raw_entries(
-    account: BankAccount, *, date_gte: date | None, date_lte: date | None
-) -> list[dict[str, Any]]:
-    """One real DB query per source transaction type, mirrors apps.parties.services._collect_raw_entries."""
+def _ledger_sources() -> list[dict[str, Any]]:
+    """
+    Every money-movement source the ledger reads, declared once. Each entry
+    names the model, the status that makes it effective, its date/amount/
+    number fields, and which side of the ledger it lands on. A future type
+    (e.g. BANK_TRANSFER_IN/OUT) is one more entry here — the sort, running
+    balance, summary, filters, API and PDF all work from this list unchanged.
+    """
     from apps.expenses.models import Expense
     from apps.payments.models import PaymentIn, PaymentOut
 
+    return [
+        {
+            "entry_type": "PAYMENT_IN",
+            "queryset": PaymentIn.objects.filter(status=PaymentIn.Status.RECEIVED),
+            "date_field": "payment_date",
+            "number_field": "payment_number",
+            "amount_field": "amount",
+            "direction": "in",
+            "extra_fields": {"row_party": "party__name", "row_mode": "payment_mode"},
+            "describe": lambda row: "Payment received",
+        },
+        {
+            "entry_type": "PAYMENT_OUT",
+            "queryset": PaymentOut.objects.filter(status=PaymentOut.Status.PAID),
+            "date_field": "payment_date",
+            "number_field": "payment_number",
+            "amount_field": "amount",
+            "direction": "out",
+            "extra_fields": {"row_party": "party__name", "row_mode": "payment_mode"},
+            "describe": lambda row: "Payment made",
+        },
+        {
+            "entry_type": "EXPENSE",
+            "queryset": Expense.objects.filter(status=Expense.Status.RECORDED),
+            "date_field": "expense_date",
+            "number_field": "expense_number",
+            # total_amount = taxable + GST, Expense's authoritative paid
+            # figure (apps.expenses.services.calculate_expense_totals).
+            "amount_field": "total_amount",
+            "direction": "out",
+            "extra_fields": {
+                "row_party": "party__name",
+                "row_mode": "payment_mode",
+                "row_category": "category__name",
+            },
+            "describe": lambda row: row["row_category"],
+        },
+    ]
+
+
+def _collect_raw_entries(
+    account: BankAccount, *, date_gte: date | None, date_lte: date | None
+) -> list[dict[str, Any]]:
+    """
+    One DB query per source type, filtered by account, effective status and
+    date in the database; ``values()`` pulls only the columns the ledger
+    shows (party/category names via a join, never an N+1). Rows whose
+    ``bank_account`` is NULL — records from before Banking existed — can
+    never match, so they appear in no account's ledger.
+    """
     entries: list[dict[str, Any]] = []
-
-    payments_in = PaymentIn.objects.filter(bank_account=account, status=PaymentIn.Status.RECEIVED)
-    if date_gte is not None:
-        payments_in = payments_in.filter(payment_date__gte=date_gte)
-    if date_lte is not None:
-        payments_in = payments_in.filter(payment_date__lte=date_lte)
-    for row in payments_in.values("id", "payment_date", "payment_number", "amount", "created_at"):
-        entries.append(
-            {
-                "entry_type": "PAYMENT_IN",
-                "transaction_date": row["payment_date"],
-                "transaction_number": row["payment_number"],
-                "description": f"Payment In #{row['payment_number']}",
-                "money_in": row["amount"],
-                "money_out": Decimal("0.00"),
-                "reference_type": "PAYMENT_IN",
-                "reference_id": row["id"],
-                "created_at": row["created_at"],
-            }
+    for source in _ledger_sources():
+        date_field = source["date_field"]
+        queryset = source["queryset"].filter(bank_account=account)
+        if date_gte is not None:
+            queryset = queryset.filter(**{f"{date_field}__gte": date_gte})
+        if date_lte is not None:
+            queryset = queryset.filter(**{f"{date_field}__lte": date_lte})
+        rows = queryset.values(
+            "id",
+            "created_at",
+            date=F(date_field),
+            number=F(source["number_field"]),
+            amount_value=F(source["amount_field"]),
+            **{alias: F(path) for alias, path in source["extra_fields"].items()},
         )
-
-    payments_out = PaymentOut.objects.filter(bank_account=account, status=PaymentOut.Status.PAID)
-    if date_gte is not None:
-        payments_out = payments_out.filter(payment_date__gte=date_gte)
-    if date_lte is not None:
-        payments_out = payments_out.filter(payment_date__lte=date_lte)
-    for row in payments_out.values("id", "payment_date", "payment_number", "amount", "created_at"):
-        entries.append(
-            {
-                "entry_type": "PAYMENT_OUT",
-                "transaction_date": row["payment_date"],
-                "transaction_number": row["payment_number"],
-                "description": f"Payment Out #{row['payment_number']}",
-                "money_in": Decimal("0.00"),
-                "money_out": row["amount"],
-                "reference_type": "PAYMENT_OUT",
-                "reference_id": row["id"],
-                "created_at": row["created_at"],
-            }
-        )
-
-    expenses = Expense.objects.filter(bank_account=account, status=Expense.Status.RECORDED)
-    if date_gte is not None:
-        expenses = expenses.filter(expense_date__gte=date_gte)
-    if date_lte is not None:
-        expenses = expenses.filter(expense_date__lte=date_lte)
-    for row in expenses.values("id", "expense_date", "expense_number", "total_amount", "created_at"):
-        entries.append(
-            {
-                "entry_type": "EXPENSE",
-                "transaction_date": row["expense_date"],
-                "transaction_number": row["expense_number"],
-                "description": f"Expense #{row['expense_number']}",
-                "money_in": Decimal("0.00"),
-                "money_out": row["total_amount"],
-                "reference_type": "EXPENSE",
-                "reference_id": row["id"],
-                "created_at": row["created_at"],
-            }
-        )
-
+        for row in rows:
+            amount = row["amount_value"]
+            entries.append(
+                {
+                    "entry_type": source["entry_type"],
+                    "transaction_date": row["date"],
+                    "transaction_number": row["number"],
+                    "description": source["describe"](row),
+                    "party_name": row["row_party"] or "",
+                    "payment_mode": row["row_mode"] or "",
+                    "money_in": amount if source["direction"] == "in" else Decimal("0.00"),
+                    "money_out": amount if source["direction"] == "out" else Decimal("0.00"),
+                    "reference_type": source["entry_type"],
+                    "reference_id": row["id"],
+                    "created_at": row["created_at"],
+                }
+            )
     return entries
 
 
@@ -353,6 +396,8 @@ def _make_opening_entry(display_date: date | None, balance: Decimal) -> dict[str
         "transaction_date": display_date,
         "transaction_number": "",
         "description": "Opening Balance",
+        "party_name": "",
+        "payment_mode": "",
         "money_in": balance if balance > 0 else Decimal("0.00"),
         "money_out": -balance if balance < 0 else Decimal("0.00"),
         "balance": balance,
@@ -369,6 +414,8 @@ def _finalize_entry(raw: dict[str, Any], balance: Decimal) -> dict[str, Any]:
         "transaction_date": raw["transaction_date"],
         "transaction_number": raw["transaction_number"],
         "description": raw["description"],
+        "party_name": raw["party_name"],
+        "payment_mode": raw["payment_mode"],
         "money_in": raw["money_in"],
         "money_out": raw["money_out"],
         "balance": balance,
@@ -389,6 +436,8 @@ def _opening_raw_entry(account: BankAccount) -> dict[str, Any]:
         "transaction_date": account.opening_balance_date,  # None = always in effect (spec §34)
         "transaction_number": "",
         "description": "Opening Balance",
+        "party_name": "",
+        "payment_mode": "",
         "money_in": amount if amount > 0 else Decimal("0.00"),
         "money_out": -amount if amount < 0 else Decimal("0.00"),
         "reference_type": "OPENING_BALANCE",
@@ -477,7 +526,10 @@ def filter_account_transactions(
         result = [
             e
             for e in result
-            if e["entry_type"] == "OPENING_BALANCE" or needle in e["transaction_number"].lower()
+            if e["entry_type"] == "OPENING_BALANCE"
+            or needle in e["transaction_number"].lower()
+            or needle in e["description"].lower()
+            or needle in e["party_name"].lower()
         ]
     return result
 
@@ -485,16 +537,17 @@ def filter_account_transactions(
 def get_account_summary(
     account: BankAccount, *, from_date: date | None = None, to_date: date | None = None
 ) -> dict[str, Any]:
+    """Opening balance, total money in/out, and closing balance for the Account Detail cards (spec §29/§56)."""
+    return _summarize(get_account_transactions(account, from_date=from_date, to_date=to_date))
+
+
+def _summarize(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """
-    Opening balance, total money in/out, and closing balance for the Account
-    Detail summary cards (spec §29/§56). Found by ``entry_type`` rather than
-    by position — the opening row is usually first, but a transaction
-    backdated to before the account's own ``opening_balance_date`` (unusual,
-    but not rejected by Payment In/Out/Expense's own date fields) can sort
-    ahead of it in ``get_account_transactions``, and this must still report
-    correctly rather than silently miscount that transaction as "opening".
+    Found by ``entry_type`` rather than by position — a transaction
+    backdated to before the account's own ``opening_balance_date`` can sort
+    ahead of the opening row, and must still not be miscounted as "opening".
+    Money in/out never include the opening balance itself (spec §56).
     """
-    entries = get_account_transactions(account, from_date=from_date, to_date=to_date)
     real_entries = [e for e in entries if e["entry_type"] != "OPENING_BALANCE"]
     opening_entries = [e for e in entries if e["entry_type"] == "OPENING_BALANCE"]
 
@@ -510,3 +563,46 @@ def get_account_summary(
         "closing_balance": closing_balance,
         "entry_count": len(real_entries),
     }
+
+LEDGER_TRANSACTION_TYPES = ("OPENING_BALANCE", "PAYMENT_IN", "PAYMENT_OUT", "EXPENSE")
+
+
+def get_period_opening_balance(account: BankAccount, from_date: date | None) -> Decimal:
+    """
+    The balance a statement for ``[from_date, ...]`` starts from: everything
+    effective strictly before ``from_date`` (spec §21). With no
+    ``from_date`` the statement starts from nothing and the opening balance
+    appears as its own first row instead.
+    """
+    if from_date is None:
+        return Decimal("0.00")
+    return get_account_balance_as_of(account, from_date - timedelta(days=1))
+
+
+def get_closing_balance(account: BankAccount, as_of_date: date | None) -> Decimal:
+    """Same as ``get_account_balance_as_of`` — named for statement callers (spec §57)."""
+    return get_account_balance_as_of(account, as_of_date)
+
+
+def get_account_ledger(
+    account: BankAccount,
+    *,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    transaction_type: str | None = None,
+    search: str = "",
+) -> dict[str, Any]:
+    """
+    The full Bank Ledger statement: every row for the date range with its
+    true running balance, narrowed afterwards by ``transaction_type``/
+    ``search`` for display only, plus a summary computed over the *whole*
+    date range (never just the visible rows or page — spec §37). The
+    summary deliberately ignores the display filters: opening + money in −
+    money out = closing must always reconcile to the account balance, and a
+    "Payment In only" view would otherwise report a closing figure the
+    account never held.
+    """
+    entries = get_account_transactions(account, from_date=from_date, to_date=to_date)
+    summary = _summarize(entries)
+    rows = filter_account_transactions(entries, transaction_type=transaction_type, search=search)
+    return {"summary": summary, "entries": rows}

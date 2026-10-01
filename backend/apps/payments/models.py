@@ -120,6 +120,8 @@ class PaymentIn(TimeStampedModel):
             models.Index(fields=["company", "status"]),
             models.Index(fields=["company", "payment_date"]),
             models.Index(fields=["payment_number"]),
+            # Bank Ledger / balance queries: bank_account + effective status + date range.
+            models.Index(fields=["bank_account", "status", "payment_date"]),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -262,6 +264,8 @@ class PaymentOut(TimeStampedModel):
             models.Index(fields=["company", "status"]),
             models.Index(fields=["company", "payment_date"]),
             models.Index(fields=["payment_number"]),
+            # Bank Ledger / balance queries: bank_account + effective status + date range.
+            models.Index(fields=["bank_account", "status", "payment_date"]),
         ]
         constraints = [
             models.UniqueConstraint(

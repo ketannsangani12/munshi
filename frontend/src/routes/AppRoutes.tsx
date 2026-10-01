@@ -5,6 +5,7 @@ import BankAccountDetailPage from "@/pages/BankAccountDetailPage";
 import BankAccountEditPage from "@/pages/BankAccountEditPage";
 import BankAccountNewPage from "@/pages/BankAccountNewPage";
 import BankAccountsPage from "@/pages/BankAccountsPage";
+import BankLedgerPage from "@/pages/BankLedgerPage";
 import CreditNoteDetailPage from "@/pages/CreditNoteDetailPage";
 import CreditNoteEditPage from "@/pages/CreditNoteEditPage";
 import CreditNoteNewPage from "@/pages/CreditNoteNewPage";
@@ -53,6 +54,7 @@ import PurchaseBillPrintPage from "@/pages/PurchaseBillPrintPage";
 import PurchaseBillsPage from "@/pages/PurchaseBillsPage";
 import ReceivableCustomerDetailPage from "@/pages/ReceivableCustomerDetailPage";
 import ReceivablesPage from "@/pages/ReceivablesPage";
+import ReportPage from "@/pages/ReportPage";
 import ReportsPage from "@/pages/ReportsPage";
 import SalesInvoiceDetailPage from "@/pages/SalesInvoiceDetailPage";
 import SalesInvoiceEditPage from "@/pages/SalesInvoiceEditPage";
@@ -128,6 +130,7 @@ export function AppRoutes() {
           <Route path="/banking/accounts/new" element={<BankAccountNewPage />} />
           <Route path="/banking/accounts/:id" element={<BankAccountDetailPage />} />
           <Route path="/banking/accounts/:id/edit" element={<BankAccountEditPage />} />
+          <Route path="/banking/ledger" element={<BankLedgerPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/inventory/:itemId" element={<StockDetailPage />} />
           <Route path="/stock-adjustments" element={<StockAdjustmentsPage />} />
@@ -139,6 +142,7 @@ export function AppRoutes() {
           <Route path="/payables" element={<PayablesPage />} />
           <Route path="/payables/:partyId" element={<PayableSupplierDetailPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/:slug" element={<ReportPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/payment-terms" element={<PaymentTermsSettingsPage />} />
         </Route>

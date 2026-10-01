@@ -17,6 +17,8 @@ interface ItemSelectProps {
   filterType?: ItemType;
   /** Restrict to items with track_inventory=true (e.g. Stock Adjustment lines). Omit to show all. */
   trackInventoryOnly?: boolean;
+  /** Display name for ``value`` before the popover has fetched it (see PartySelect). */
+  valueLabel?: string;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -32,6 +34,7 @@ export function ItemSelect({
   onChange,
   filterType,
   trackInventoryOnly = false,
+  valueLabel,
   placeholder = "Select an item...",
   disabled = false,
 }: ItemSelectProps) {
@@ -55,6 +58,7 @@ export function ItemSelect({
 
   const items = data?.results ?? [];
   const selectedItem = items.find((item) => item.id === value) ?? null;
+  const displayName = selectedItem?.name ?? (value !== null ? valueLabel : undefined);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -67,8 +71,8 @@ export function ItemSelect({
           disabled={disabled}
           className="w-full justify-between font-normal"
         >
-          <span className={cn(!selectedItem && "text-muted-foreground")}>
-            {selectedItem?.name ?? placeholder}
+          <span className={cn(!displayName && "text-muted-foreground")}>
+            {displayName ?? placeholder}
           </span>
           <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
         </Button>

@@ -74,14 +74,8 @@ class InventoryListView(generics.ListAPIView):
             queryset = queryset.filter(category_id=category_id)
 
         stock_status = params.get("stock_status", "").upper()
-        if stock_status == "OUT_OF_STOCK":
-            queryset = queryset.filter(current_stock__lte=0)
-        elif stock_status == "LOW_STOCK":
-            queryset = queryset.filter(
-                current_stock__gt=0, current_stock__lte=F("minimum_stock_level")
-            )
-        elif stock_status == "IN_STOCK":
-            queryset = queryset.filter(current_stock__gt=F("minimum_stock_level"))
+        if stock_status in services.STOCK_STATUSES:
+            queryset = queryset.filter(services.stock_status_q(stock_status))
 
         return queryset
 

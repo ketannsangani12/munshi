@@ -385,3 +385,87 @@ class TransactionPreviewTests(BankingServiceTestCase):
         entries = banking_services.get_account_transactions(self.account)
         filtered = banking_services.filter_account_transactions(entries, transaction_type="EXPENSE")
         self.assertEqual([e["entry_type"] for e in filtered], ["OPENING_BALANCE", "EXPENSE"])
+
+
+class FinalizeAccountGuardTests(BankingServiceTestCase):
+    """
+    The account is re-validated when a draft becomes effective, not only
+    when the draft is saved — the account may have been deactivated since,
+    and legacy drafts carry bank_account=None (spec §26/§53).
+    """
+
+    def _draft_payment_in(self, *, account: BankAccount | None, mode: str) -> PaymentIn:
+        return payment_services.create_payment_in(
+            company=self.company,
+            created_by=self.user,
+            party=self.customer,
+            payment_date=date(2026, 4, 5),
+            amount=Decimal("50000.00"),
+            payment_mode=mode,
+            bank_account=account,
+            reference_number="",
+            notes="",
+            allocations=[],
+        )
+
+    def test_receive_rejects_account_deactivated_after_draft(self) -> None:
+        payment = self._draft_payment_in(account=self.account, mode=PaymentIn.PaymentMode.BANK)
+        self.account.is_active = False
+        self.account.save(update_fields=["is_active"])
+
+        with self.assertRaises(payment_services.PaymentValidationError):
+            payment_services.receive_payment_in(payment)
+
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentIn.Status.DRAFT)
+        self.assertEqual(banking_services.get_account_balance(self.account), Decimal("100000.00"))
+
+    def test_receive_rejects_legacy_draft_without_required_account(self) -> None:
+        payment = self._draft_payment_in(account=None, mode=PaymentIn.PaymentMode.CASH)
+        with self.assertRaises(payment_services.PaymentValidationError):
+            payment_services.receive_payment_in(payment)
+
+    def test_receive_allows_mode_that_needs_no_account(self) -> None:
+        payment = self._draft_payment_in(account=None, mode=PaymentIn.PaymentMode.OTHER)
+        payment_services.receive_payment_in(payment)
+        self.assertEqual(payment.status, PaymentIn.Status.RECEIVED)
+
+    def test_pay_out_rejects_account_deactivated_after_draft(self) -> None:
+        payment = payment_services.create_payment_out(
+            company=self.company,
+            created_by=self.user,
+            party=self.supplier,
+            payment_date=date(2026, 4, 5),
+            amount=Decimal("30000.00"),
+            payment_mode=PaymentOut.PaymentMode.BANK,
+            bank_account=self.account,
+            reference_number="",
+            notes="",
+            allocations=[],
+        )
+        self.account.is_active = False
+        self.account.save(update_fields=["is_active"])
+
+        with self.assertRaises(payment_services.PaymentValidationError):
+            payment_services.pay_payment_out(payment)
+        self.assertEqual(banking_services.get_account_balance(self.account), Decimal("100000.00"))
+
+    def test_record_expense_rejects_account_deactivated_after_draft(self) -> None:
+        expense = Expense(
+            company=self.company,
+            expense_number=expense_services.generate_expense_number(self.company),
+            expense_date=date(2026, 4, 5),
+            category=self.category,
+            payment_mode=Expense.PaymentMode.BANK,
+            bank_account=self.account,
+            amount=Decimal("10000.00"),
+            created_by=self.user,
+        )
+        expense.save()
+        expense_services.apply_calculated_totals(expense)
+        self.account.is_active = False
+        self.account.save(update_fields=["is_active"])
+
+        with self.assertRaises(expense_services.ExpenseCalculationError):
+            expense_services.record_expense(expense)
+        self.assertEqual(banking_services.get_account_balance(self.account), Decimal("100000.00"))

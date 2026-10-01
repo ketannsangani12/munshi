@@ -225,7 +225,7 @@ export default function ExpenseDetailPage() {
           <InfoField label="Category" value={expense.category.name} />
           <InfoField label="Party" value={expense.party?.name} />
           <InfoField label="Payment Mode" value={PAYMENT_MODE_LABELS[expense.payment_mode]} />
-          <InfoField label="Account" value={expense.bank_account?.account_name} />
+          <InfoField label="Account" value={expense.bank_account?.account_name ?? "Not assigned"} />
           <InfoField label="Reference Number" value={expense.reference_number} />
           <InfoField
             label="Tax Mode"

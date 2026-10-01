@@ -8,6 +8,8 @@ import type {
   BankAccountSummary,
   BankAccountTransaction,
   BankAccountTransactionParams,
+  BankLedgerParams,
+  BankLedgerResponse,
 } from "@/types/bankAccount";
 
 /** GET /api/banking/accounts/ — unpaginated, a company's accounts are a small reference list. */
@@ -65,4 +67,29 @@ export async function getBankAccountTransactions(
     { params },
   );
   return data;
+}
+
+/** GET /api/banking/ledger/ — the Bank Ledger statement for one account. */
+export async function getBankLedger(params: BankLedgerParams): Promise<BankLedgerResponse> {
+  const { data } = await apiClient.get<BankLedgerResponse>("/banking/ledger/", { params });
+  return data;
+}
+
+/**
+ * GET /api/banking/ledger/pdf/ — fetched as a blob (so the Authorization
+ * header is attached) and saved, with every filtered row, not just one page.
+ */
+export async function downloadBankLedgerPdf(
+  params: Omit<BankLedgerParams, "page" | "page_size">,
+  fileName: string,
+): Promise<void> {
+  const response = await apiClient.get("/banking/ledger/pdf/", { params, responseType: "blob" });
+  const url = URL.createObjectURL(response.data as Blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

@@ -3,6 +3,7 @@
 from datetime import date
 
 from django.db.models import QuerySet
+from django.http import HttpResponse
 from django.utils.dateparse import parse_date
 from rest_framework import filters, generics, permissions, status
 from rest_framework.exceptions import ValidationError
@@ -177,3 +178,116 @@ class BankAccountTransactionsView(BankAccountQuerysetMixin, generics.GenericAPIV
         page = self.paginate_queryset(entries)
         serializer = self.get_serializer(page, many=True)
         return self.get_paginated_response(serializer.data)
+
+
+# ---------------------------------------------------------------------------
+# Bank Ledger (statement) — read-only, derived from source transactions
+# ---------------------------------------------------------------------------
+
+
+class BankLedgerParamsMixin(BankAccountQuerysetMixin):
+    """
+    Query-param parsing shared by the ledger JSON and PDF views, so the two
+    can never read the same filters differently. ``account`` is required
+    and must belong to the user's company (another company's id simply
+    404s, never leaking that it exists).
+    """
+
+    def parse_ledger_params(self, request: Request) -> dict:
+        params = request.query_params
+        raw_account = params.get("account", "")
+        if not raw_account.isdigit():
+            raise ValidationError({"account": ["Select a bank/cash account."]})
+        account = generics.get_object_or_404(self.get_base_queryset(), pk=int(raw_account))
+
+        dates = {}
+        for field in ("from_date", "to_date"):
+            raw = params.get(field)
+            dates[field] = _parse_iso_date(raw)
+            if raw and dates[field] is None:
+                raise ValidationError({field: ["Enter a valid date (YYYY-MM-DD)."]})
+        if dates["from_date"] and dates["to_date"] and dates["from_date"] > dates["to_date"]:
+            raise ValidationError({"to_date": ["To date cannot be before From date."]})
+
+        transaction_type = (params.get("transaction_type") or "").upper() or None
+        if transaction_type and transaction_type not in services.LEDGER_TRANSACTION_TYPES:
+            raise ValidationError(
+                {"transaction_type": [f"Must be one of {', '.join(services.LEDGER_TRANSACTION_TYPES)}."]}
+            )
+
+        return {
+            "account": account,
+            "from_date": dates["from_date"],
+            "to_date": dates["to_date"],
+            "transaction_type": transaction_type,
+            "search": params.get("search", ""),
+        }
+
+
+def _ledger_account_payload(account: BankAccount) -> dict:
+    return {
+        "id": account.id,
+        "account_name": account.account_name,
+        "account_type": account.account_type,
+        "bank_name": account.bank_name,
+        "masked_account_number": account.masked_account_number,
+        "is_active": account.is_active,
+    }
+
+
+class BankLedgerView(BankLedgerParamsMixin, generics.GenericAPIView):
+    """
+    GET /api/banking/ledger/?account=&from_date=&to_date=&transaction_type=&search=&page=
+    -> the standard paginated envelope plus ``account`` and ``summary``.
+    Every row's balance and the whole summary are computed over the full
+    date range before paginating, so page 3 shows the same balances as
+    page 1 would if it were long enough (spec §36/§37).
+    """
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+    serializer_class = BankAccountTransactionSerializer
+    pagination_class = StandardPageNumberPagination
+
+    def get(self, request: Request) -> Response:
+        parsed = self.parse_ledger_params(request)
+        account = parsed["account"]
+        ledger = services.get_account_ledger(
+            account,
+            from_date=parsed["from_date"],
+            to_date=parsed["to_date"],
+            transaction_type=parsed["transaction_type"],
+            search=parsed["search"],
+        )
+        page = self.paginate_queryset(ledger["entries"])
+        response = self.get_paginated_response(self.get_serializer(page, many=True).data)
+        response.data["account"] = _ledger_account_payload(account)
+        response.data["summary"] = BankAccountSummarySerializer(
+            ledger["summary"],
+            context={"account": account, "from_date": parsed["from_date"], "to_date": parsed["to_date"]},
+        ).data
+        return response
+
+
+class BankLedgerPDFView(BankLedgerParamsMixin, APIView):
+    """GET /api/banking/ledger/pdf/?account=&... -> the same statement, every filtered row, as a PDF."""
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+
+    def get(self, request: Request) -> HttpResponse:
+        from .pdf import render_bank_ledger_pdf
+
+        parsed = self.parse_ledger_params(request)
+        account = parsed["account"]
+        ledger = services.get_account_ledger(
+            account,
+            from_date=parsed["from_date"],
+            to_date=parsed["to_date"],
+            transaction_type=parsed["transaction_type"],
+            search=parsed["search"],
+        )
+        pdf_bytes = render_bank_ledger_pdf(
+            account, ledger, from_date=parsed["from_date"], to_date=parsed["to_date"]
+        )
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="bank-ledger.pdf"'
+        return response

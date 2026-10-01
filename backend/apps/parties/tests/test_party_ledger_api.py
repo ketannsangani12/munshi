@@ -181,7 +181,7 @@ class FilterTests(PartyLedgerApiTestCase):
             party=self.customer,
             payment_date=timezone.localdate(),
             amount=Decimal("4000.00"),
-            payment_mode=PaymentIn.PaymentMode.CASH,
+            payment_mode=PaymentIn.PaymentMode.OTHER,
             reference_number="",
             notes="",
             allocations=[{"invoice": invoice, "amount": Decimal("4000.00")}],
