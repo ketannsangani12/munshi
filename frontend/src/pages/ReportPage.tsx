@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Pagination } from "@/components/common/Pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DocumentRowActions } from "@/features/reports/DocumentRowActions";
 import { ReportExportButtons } from "@/features/reports/ReportExportButtons";
 import { ReportFilters } from "@/features/reports/ReportFilters";
 import { ReportSummaryCards } from "@/features/reports/ReportSummaryCards";
@@ -17,9 +18,15 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { todayIso } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import { getReport, listReports } from "@/services/reportService";
-import type { ReportDefinition, ReportQueryParams } from "@/types/report";
+import type { ReportDefinition, ReportQueryParams, ReportRow } from "@/types/report";
 
 const PAGE_SIZE = 25;
+
+/** Per-report row actions; reports without an entry are view-only tables. */
+const ROW_ACTIONS: Record<string, (row: ReportRow) => ReactNode> = {
+  sales: (row) => <DocumentRowActions row={row} kind="invoice" />,
+  purchases: (row) => <DocumentRowActions row={row} kind="bill" />,
+};
 
 /** The Day Book opens on today; every other report opens unfiltered. */
 function defaultFilters(slug: string): Record<string, string> {
@@ -182,6 +189,7 @@ function ReportView({ definition }: { definition: ReportDefinition }) {
                 columns={definition.columns}
                 rows={data.results}
                 onFilter={changeFilter}
+                renderActions={ROW_ACTIONS[definition.slug]}
               />
               <Pagination
                 page={page}
@@ -190,8 +198,8 @@ function ReportView({ definition }: { definition: ReportDefinition }) {
                 onPageChange={setPage}
               />
               <p className="text-muted-foreground text-xs">
-                Read-only report — drafts and cancelled transactions are excluded. Summary figures
-                cover all {data.count.toLocaleString("en-IN")} matching rows, not just this page.
+                Drafts and cancelled transactions are excluded. Summary figures cover all{" "}
+                {data.count.toLocaleString("en-IN")} matching rows, not just this page.
               </p>
             </div>
           )}

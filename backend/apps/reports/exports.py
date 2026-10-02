@@ -72,7 +72,7 @@ def _display(value: Any, kind: str, row: dict[str, Any] | None = None, key: str 
     if kind == PERCENT:
         return f"{_fmt_rate(Decimal(value))}%"
     if kind == DATE and isinstance(value, date):
-        return f"{value:%d-%m-%Y}"
+        return f"{value:%d/%m/%Y}"
     return str(value)
 
 
@@ -138,7 +138,9 @@ def _summary_table(
             f"{_escape(field.label)}<br/><b>{_escape(_display(summary.get(field.key), field.kind))}</b>",
             _CELL,
         )
-        for field in fields
+        # Detail figures (e.g. Received / Balance) print as cells of their own.
+        for summary_field in fields
+        for field in (summary_field, *summary_field.details)
     ]
     while len(cells) % per_row:
         cells.append(Paragraph("", _CELL))
@@ -191,7 +193,7 @@ def render_report_pdf(
         Paragraph(f"Period: {_escape(period_label(params))}", _SMALL_STYLE),
     ]
     if params.as_of_date and (params.from_date or params.to_date):
-        elements.append(Paragraph(f"As of: {params.as_of_date:%d-%m-%Y}", _SMALL_STYLE))
+        elements.append(Paragraph(f"As of: {params.as_of_date:%d/%m/%Y}", _SMALL_STYLE))
     if params.applied:
         applied = "; ".join(f"{label}: {value}" for _name, label, value in params.applied)
         elements.append(Paragraph(f"Filters: {_escape(applied)}", _SMALL_STYLE))
@@ -241,6 +243,8 @@ def _csv_cell(row: dict[str, Any], column: Column) -> Any:
     value = row.get(column.key)
     if value is None:
         return ""
+    if column.kind == DATE and isinstance(value, date):
+        return f"{value:%d/%m/%Y}"
     if column.kind not in _NUMERIC_KINDS and column.kind != DATE:
         text = str(value)
         # User-entered text (descriptions, names) must never run as a

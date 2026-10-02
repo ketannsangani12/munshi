@@ -41,6 +41,8 @@ interface PaymentFormProps {
   onSubmit: (values: PaymentFormValues, action: PaymentSubmitAction) => Promise<void>;
   /** Hidden for a brand-new payment, since there's nothing to receive until it's saved as a draft first. */
   allowReceive?: boolean;
+  /** Name of the preselected customer, shown before the picker has fetched it (edit / prefilled forms). */
+  partyLabel?: string;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -58,7 +60,12 @@ function round2(value: number): number {
  * /payments/in/new and /payments/in/{id}/edit (edit is DRAFT-only; the
  * caller supplies the existing payment as defaultValues).
  */
-export function PaymentForm({ defaultValues, onSubmit, allowReceive = true }: PaymentFormProps) {
+export function PaymentForm({
+  defaultValues,
+  onSubmit,
+  allowReceive = true,
+  partyLabel,
+}: PaymentFormProps) {
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const submitAction = useRef<PaymentSubmitAction>("draft");
@@ -156,6 +163,7 @@ export function PaymentForm({ defaultValues, onSubmit, allowReceive = true }: Pa
                     setValue("allocations", []);
                   }}
                   filterType="CUSTOMER"
+                  valueLabel={partyLabel}
                   placeholder="Select a customer..."
                 />
               )}

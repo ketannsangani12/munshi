@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.payments import services as payment_services
 from apps.purchases import services as purchase_services
 from apps.sales import services as sales_services
 from apps.sales.models import SalesInvoice
@@ -214,3 +215,158 @@ class AllocateDocumentTaxTests(ReportTestCase):
             tax_mode="INTER_STATE",
         )
         self.assertEqual(sum(share["igst_amount"] for share in shares), result["igst_amount"])
+
+
+class SalesReportColumnTests(ReportTestCase):
+    def test_columns_are_total_only_with_transaction_and_payment_type(self) -> None:
+        catalog = self.client.get("/api/reports/").data["results"]
+        sales = next(report for report in catalog if report["slug"] == "sales")
+        self.assertEqual(
+            [column["key"] for column in sales["columns"]],
+            [
+                "date",
+                "number",
+                "party_name",
+                "transaction",
+                "payment_type",
+                "total",
+                "balance",
+                "due_date",
+                "status",
+            ],
+        )
+        self.assertEqual(sales["columns"][5]["label"], "Amount")
+        purchases = next(report for report in catalog if report["slug"] == "purchases")
+        self.assertEqual(
+            [column["key"] for column in purchases["columns"]],
+            [column["key"] for column in sales["columns"]],
+        )
+
+    def test_payment_type_lists_received_payment_modes(self) -> None:
+        cash = self._account("Cash in Hand", "0", cash=True)
+        paid = self._invoice("3000")
+        unpaid = self._invoice("1000")
+        self._payment_in("1000", allocations=[(paid, "1000")])  # BANK
+        cash_payment = payment_services.create_payment_in(
+            company=self.company,
+            created_by=self.user,
+            party=self.customer,
+            payment_date=APRIL,
+            amount=D("500"),
+            payment_mode="CASH",
+            bank_account=cash,
+            reference_number="",
+            notes="",
+            allocations=[{"invoice": paid, "amount": D("500")}],
+        )
+        payment_services.receive_payment_in(cash_payment)
+        self._payment_in("200", allocations=[(paid, "200")], receive=False)  # draft: ignored
+
+        rows = {row["id"]: row for row in self.report("sales")["results"]}
+        self.assertEqual(rows[paid.id]["payment_type"], "Bank, Cash")
+        self.assertEqual(rows[paid.id]["transaction"], "Sale")
+        self.assertEqual(rows[unpaid.id]["payment_type"], "")
+        # 3000 − 1000 (bank) − 500 (cash); the draft 200 doesn't count.
+        self.assertEqual(rows[paid.id]["balance"], "1500.00")
+        self.assertEqual(rows[unpaid.id]["balance"], "1000.00")
+        self.assertEqual(rows[paid.id]["due_date"], paid.due_date.isoformat())
+
+        csv_header = self.client.get("/api/reports/sales/csv/").content.decode().splitlines()[0]
+        self.assertEqual(
+            csv_header,
+            "Date,Invoice No.,Customer,Transaction,Payment Type,Amount,Balance,Due Date,Status",
+        )
+
+    def test_summary_shows_only_total_sales_with_received_and_balance(self) -> None:
+        catalog = self.client.get("/api/reports/").data["results"]
+        sales = next(report for report in catalog if report["slug"] == "sales")
+        self.assertEqual([field["key"] for field in sales["summary_fields"]], ["gross_total"])
+        self.assertEqual(sales["summary_fields"][0]["label"], "Total Sales Amount")
+        self.assertEqual(
+            [detail["key"] for detail in sales["summary_fields"][0]["details"]],
+            ["received_amount", "notes_applied", "balance_amount"],
+        )
+
+        partly = self._invoice("3000")
+        self._payment_in("1000", allocations=[(partly, "1000")])
+        self._credit_note(partly, "500")
+        settled = self._invoice("2000")
+        self._payment_in("2000", allocations=[(settled, "2000")])
+        summary = self.report("sales")["summary"]
+        self.assertEqual(summary["gross_total"], "5000.00")
+        self.assertEqual(summary["received_amount"], "3000.00")
+        self.assertEqual(summary["notes_applied"], "500.00")
+        # 3000 − 1000 received − 500 credited; the settled invoice owes nothing.
+        self.assertEqual(summary["balance_amount"], "1500.00")
+        self.assertEqual(
+            D(summary["gross_total"]),
+            D(summary["received_amount"])
+            + D(summary["notes_applied"])
+            + D(summary["balance_amount"]),
+        )
+
+
+class PurchaseReportColumnTests(ReportTestCase):
+    def test_payment_type_lists_paid_payment_modes(self) -> None:
+        paid = self._bill("3000")
+        unpaid = self._bill("1000")
+        self._payment_out("1000", allocations=[(paid, "1000")])  # BANK
+        self._payment_out("500", allocations=[(paid, "500")], pay=False)  # draft: ignored
+        rows = {row["id"]: row for row in self.report("purchases")["results"]}
+        self.assertEqual(rows[paid.id]["payment_type"], "Bank")
+        self.assertEqual(rows[paid.id]["transaction"], "Purchase")
+        self.assertEqual(rows[unpaid.id]["payment_type"], "")
+        csv_header = self.client.get("/api/reports/purchases/csv/").content.decode().splitlines()[0]
+        self.assertEqual(
+            csv_header,
+            "Date,Bill No.,Supplier,Transaction,Payment Type,Amount,Balance,Due Date,Status",
+        )
+        # 3000 − 1000 paid; the draft 500 doesn't count.
+        self.assertEqual(rows[paid.id]["balance"], "2000.00")
+        self.assertEqual(rows[paid.id]["due_date"], paid.due_date.isoformat())
+
+    def test_summary_is_one_card_with_paid_and_balance(self) -> None:
+        catalog = self.client.get("/api/reports/").data["results"]
+        purchases = next(report for report in catalog if report["slug"] == "purchases")
+        [card] = purchases["summary_fields"]
+        self.assertEqual(card["label"], "Total Purchase Amount")
+        self.assertEqual(
+            [(detail["key"], detail["label"]) for detail in card["details"]],
+            [
+                ("received_amount", "Paid"),
+                ("notes_applied", "Debit Notes"),
+                ("balance_amount", "Balance"),
+            ],
+        )
+
+        bill = self._bill("8000")
+        self._payment_out("2000", allocations=[(bill, "2000")])
+        self._debit_note(bill, "1000")
+        summary = self.report("purchases")["summary"]
+        self.assertEqual(summary["gross_total"], "8000.00")
+        self.assertEqual(summary["received_amount"], "2000.00")
+        self.assertEqual(summary["notes_applied"], "1000.00")
+        self.assertEqual(summary["balance_amount"], "5000.00")
+        self.assertEqual(
+            D(summary["gross_total"]),
+            D(summary["received_amount"])
+            + D(summary["notes_applied"])
+            + D(summary["balance_amount"]),
+        )
+
+
+class BillPaymentHistoryTests(ReportTestCase):
+    """The Purchase Report's View History reads the bill detail API's payment history."""
+
+    def test_detail_lists_paid_and_cancelled_allocations_not_drafts(self) -> None:
+        bill = self._bill("5000")
+        paid = self._payment_out("3000", allocations=[(bill, "1200")], on=APRIL)
+        cancelled = self._payment_out("500", allocations=[(bill, "500")])
+        payment_services.cancel_payment_out(cancelled)
+        self._payment_out("700", allocations=[(bill, "700")], pay=False)
+
+        history = self.client.get(f"/api/purchase-bills/{bill.id}/").data["payment_history"]
+        self.assertEqual(
+            sorted((row["payment_id"], row["payment_status"], row["amount"]) for row in history),
+            sorted([(paid.id, "PAID", "1200.00"), (cancelled.id, "CANCELLED", "500.00")]),
+        )

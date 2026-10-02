@@ -35,7 +35,7 @@ import {
   PurchaseBillStatusBadge,
 } from "@/features/purchases/PurchaseBillStatusBadge";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import {
   cancelPurchaseBill,
@@ -53,10 +53,6 @@ function formatCurrency(amount: string): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount));
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
 }
 
 /** Mirrors pages/SalesInvoicesPage.tsx — see that file for the precedent this follows. */
@@ -207,11 +203,11 @@ export default function PurchaseBillsPage() {
                     onClick={() => navigate(`/purchases/bills/${bill.id}`)}
                   >
                     <TableCell className="font-medium">{bill.bill_number}</TableCell>
-                    <TableCell>{formatDateOnly(bill.bill_date)}</TableCell>
+                    <TableCell>{formatDate(bill.bill_date)}</TableCell>
                     <TableCell className="max-w-48 truncate" title={bill.party_name}>
                       {bill.party_name}
                     </TableCell>
-                    <TableCell>{formatDateOnly(bill.due_date)}</TableCell>
+                    <TableCell>{formatDate(bill.due_date)}</TableCell>
                     <TableCell>{formatCurrency(bill.total_amount)}</TableCell>
                     <TableCell>{formatCurrency(bill.paid_amount)}</TableCell>
                     <TableCell>{formatCurrency(bill.balance_amount)}</TableCell>

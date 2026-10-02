@@ -12,7 +12,7 @@ export type CalendarProps = DayPickerProps;
  * than a bolted-on third-party widget. Used by DatePicker — most feature
  * code should reach for that instead of this directly.
  */
-function Calendar({ className, showOutsideDays = true, ...props }: CalendarProps) {
+function Calendar({ className, classNames, showOutsideDays = true, ...props }: CalendarProps) {
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
@@ -47,10 +47,13 @@ function Calendar({ className, showOutsideDays = true, ...props }: CalendarProps
         outside: "text-muted-foreground opacity-50 aria-selected:opacity-100",
         disabled: "text-muted-foreground opacity-40",
         range_start: "[&>button]:bg-primary [&>button]:text-primary-foreground",
-        range_middle: "[&>button]:bg-accent [&>button]:text-accent-foreground [&>button]:rounded-none",
+        range_middle:
+          "[&>button]:bg-accent [&>button]:text-accent-foreground [&>button]:rounded-none",
         range_end: "[&>button]:bg-primary [&>button]:text-primary-foreground",
         hidden: "invisible",
-        ...props.classNames,
+        // Merged here, not via the {...props} spread below, so a caller can
+        // override individual keys without wiping out the rest.
+        ...classNames,
       }}
       components={{
         Chevron: ({ orientation }) =>

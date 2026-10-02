@@ -33,6 +33,8 @@ export interface ReportSummaryField {
   label: string;
   kind: ReportValueKind;
   tone: "positive" | "negative" | "muted" | null;
+  /** Secondary figures shown beneath the main value (e.g. Received / Balance). */
+  details: ReportSummaryField[];
 }
 
 export interface ReportFilterChoice {

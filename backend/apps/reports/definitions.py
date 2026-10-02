@@ -64,9 +64,17 @@ class SummaryField:
     kind: str = MONEY
     # A UI hint only: "positive" / "negative" / "muted".
     tone: str | None = None
+    # Secondary figures shown beneath the main value (e.g. Received / Balance).
+    details: tuple[SummaryField, ...] = ()
 
     def describe(self) -> dict[str, Any]:
-        return {"key": self.key, "label": self.label, "kind": self.kind, "tone": self.tone}
+        return {
+            "key": self.key,
+            "label": self.label,
+            "kind": self.kind,
+            "tone": self.tone,
+            "details": [detail.describe() for detail in self.details],
+        }
 
 
 @dataclass

@@ -147,7 +147,7 @@ true.
 | --- | --- | --- |
 | `/purchases/bills` | `pages/PurchaseBillsPage.tsx` | Table, search + status/supplier/date-range filters, pagination, row actions (View/Edit-if-draft/Print/Download PDF/Duplicate/Cancel-if-finalized). |
 | `/purchases/bills/new` | `pages/PurchaseBillNewPage.tsx` | `PurchaseBillForm` in create mode. |
-| `/purchases/bills/{id}` | `pages/PurchaseBillDetailPage.tsx` | Supplier & Bill Information, Items, Summary (Subtotal/Item Discount/Bill Discount/Taxable/GST/Round Off/Total/Paid/Balance — Paid/Balance now move as Payment Out payments are made against this bill), Notes/Terms, metadata. No dedicated Payment History card yet — Payment Out's own detail page (PAYMENT_OUT_MODULE.md §12) is where a payment's allocations are shown today. |
+| `/purchases/bills/{id}` | `pages/PurchaseBillDetailPage.tsx` | Supplier & Bill Information, Items, Summary (Subtotal/Item Discount/Bill Discount/Taxable/GST/Round Off/Total/Paid/Balance — Paid/Balance now move as Payment Out payments are made against this bill), Payment History (every paid or cancelled Payment Out allocated to this bill, newest first, from the detail API's `payment_history`; drafts excluded), Notes/Terms, metadata. |
 | `/purchases/bills/{id}/edit` | `pages/PurchaseBillEditPage.tsx` | DRAFT only — redirects to the detail page otherwise. |
 | `/purchases/bills/{id}/print` | `pages/PurchaseBillPrintPage.tsx` | Standalone, outside `AppLayout`. |
 

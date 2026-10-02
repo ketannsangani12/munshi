@@ -19,7 +19,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from django.db.models import Count, Exists, ExpressionWrapper, F, OuterRef, Q, QuerySet
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import (
+    Count,
+    Exists,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Value,
+)
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from ..definitions import ReportData
@@ -183,6 +195,34 @@ def _notes_total(side: _Side, company, params: ReportParams) -> dict[str, Any]:
     return queryset.aggregate(count=Count("id"), total=money_sum("total_amount"))
 
 
+def _payment_mode_labels() -> dict[str, str]:
+    from apps.payments.models import PaymentIn
+
+    return dict(PaymentIn.PaymentMode.choices)
+
+
+def _settled_payment_modes(side: _Side) -> Subquery:
+    """
+    A document's Payment Type: the distinct modes of the effective payments
+    allocated to it — RECEIVED Payment In for an invoice, PAID Payment Out
+    for a bill (neither document has a mode of its own). One correlated
+    subquery, so the page's query count doesn't grow with its rows.
+    """
+    from apps.payments.models import PaymentInAllocation, PaymentOutAllocation
+
+    if side.source == SALES_INVOICE:
+        model, document_fk, effective = PaymentInAllocation, "invoice", "RECEIVED"
+    else:
+        model, document_fk, effective = PaymentOutAllocation, "purchase_bill", "PAID"
+    return Subquery(
+        model.objects.filter(**{document_fk: OuterRef("pk")}, payment__status=effective)
+        .order_by()
+        .values(document_fk)
+        .annotate(modes=ArrayAgg("payment__payment_mode", distinct=True))
+        .values("modes")
+    )
+
+
 def _build(side: _Side, company, params: ReportParams) -> ReportData:
     queryset = _documents(side, company, params)
     aggregates = queryset.aggregate(
@@ -196,6 +236,21 @@ def _build(side: _Side, company, params: ReportParams) -> ReportData:
         tax_amount=money_sum("tax_amount"),
         **({"round_off": money_sum("round_off")} if side.source == PURCHASE_BILL else {}),
         gross_total=money_sum(side.total_field),
+        received_amount=money_sum("paid_amount"),
+        # Valid Credit/Debit Notes applied to the listed documents. With it,
+        # Total = Received + Notes + Balance for every document, so the
+        # headline card always adds up (a note reduces what's owed, but is
+        # never a payment).
+        notes_applied=money_sum(side.reduction_field),
+        # Outstanding per document, never negative — the Receivables/Payables
+        # formula (total − valid payments − valid notes).
+        balance_amount=money_sum(
+            Greatest(
+                F(side.total_field) - F("paid_amount") - F(side.reduction_field),
+                Value(ZERO),
+                output_field=MONEY_FIELD,
+            )
+        ),
     )
     notes = _notes_total(side, company, params)
     summary = {
@@ -213,6 +268,8 @@ def _build(side: _Side, company, params: ReportParams) -> ReportData:
         "party": ("party__name", side.date_field, "id"),
     }
     queryset = order_by_key(queryset, params.ordering or "-date", orderings)
+    queryset = queryset.annotate(report_payment_modes=_settled_payment_modes(side))
+    mode_labels = _payment_mode_labels()
 
     def to_row(document) -> dict[str, Any]:
         status = side.display_status(document)
@@ -235,6 +292,12 @@ def _build(side: _Side, company, params: ReportParams) -> ReportData:
         }
         if side.source == PURCHASE_BILL:
             row["round_off"] = document.round_off
+        row["transaction"] = "Sale" if side.source == SALES_INVOICE else "Purchase"
+        # The document's own outstanding: total − payments − notes, never negative.
+        row["balance"] = document.balance_amount
+        row["due_date"] = document.due_date
+        modes = document.report_payment_modes or []
+        row["payment_type"] = ", ".join(mode_labels[mode] for mode in sorted(modes))
         return row
 
     return ReportData(rows=queryset, summary=summary, to_row=to_row)

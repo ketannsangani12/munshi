@@ -36,7 +36,9 @@ class CatalogTests(ReportTestCase):
         self.assertEqual(slugs, PHASE_ONE)
         sales = next(r for r in response.data["results"] if r["slug"] == "sales")
         self.assertIn("party", [f["name"] for f in sales["filters"]])
-        self.assertEqual(sales["columns"][1]["link_type"], "SALES_INVOICE")
+        self.assertEqual(
+            next(c for c in sales["columns"] if c["key"] == "number")["link_type"], "SALES_INVOICE"
+        )
 
     def test_every_report_answers_on_an_empty_company(self) -> None:
         for slug in PHASE_ONE:
@@ -186,7 +188,11 @@ class RegistryShapeTests(ReportTestCase):
     def test_totals_reference_real_columns_and_summary_fields(self) -> None:
         for definition in REPORTS.values():
             column_keys = {column.key for column in definition.columns}
-            summary_keys = {field.key for field in definition.summary_fields}
+            summary_keys = {
+                field.key
+                for summary_field in definition.summary_fields
+                for field in (summary_field, *summary_field.details)
+            }
             for column_key, summary_key in definition.totals:
                 self.assertIn(column_key, column_keys, definition.slug)
                 self.assertIn(
@@ -232,4 +238,25 @@ class AppliedFiltersTests(ReportTestCase):
         )
         self.assertIn(
             {"name": "status", "label": "Status", "value": "Paid"}, data["applied_filters"]
+        )
+
+
+class DateFormatTests(ReportTestCase):
+    """Report dates read dd/mm/yyyy in every export, matching the screen."""
+
+    def test_csv_and_pdf_use_dd_mm_yyyy(self) -> None:
+        from datetime import date
+
+        from apps.reports.params import ReportParams, period_label
+
+        self._invoice("1000", on=date(2026, 4, 5), due=date(2026, 5, 20))
+        rows = list(
+            csv.reader(io.StringIO(self.client.get("/api/reports/sales/csv/").content.decode()))
+        )
+        header, first = rows[0], rows[1]
+        self.assertEqual(first[header.index("Date")], "05/04/2026")
+        self.assertEqual(first[header.index("Due Date")], "20/05/2026")
+        self.assertEqual(
+            period_label(ReportParams(from_date=date(2026, 4, 1), to_date=date(2026, 4, 30))),
+            "01/04/2026 to 30/04/2026",
         )

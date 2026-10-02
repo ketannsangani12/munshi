@@ -68,6 +68,15 @@ export interface SalesInvoiceItemRow {
 }
 
 /** Party summary embedded in the invoice detail response. */
+/** The seller's letterhead on the invoice detail response (InvoiceCompanySerializer). */
+export interface InvoiceCompany {
+  name: string;
+  address: string;
+  phone: string;
+  gstin: string;
+  state: string;
+}
+
 export interface InvoiceParty {
   id: number;
   name: string;
@@ -95,6 +104,7 @@ export interface InvoicePaymentHistoryRow {
 export interface SalesInvoice {
   id: number;
   invoice_number: string;
+  company: InvoiceCompany;
   party: InvoiceParty;
   invoice_date: string;
   due_date: string;

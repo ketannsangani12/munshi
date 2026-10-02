@@ -18,7 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { PaymentModeBadge } from "@/features/payments/PaymentModeBadge";
+import { PaymentOutStatusBadge } from "@/features/payments/PaymentOutStatusBadge";
 import { PurchaseBillStatusBadge } from "@/features/purchases/PurchaseBillStatusBadge";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import {
   cancelPurchaseBill,
@@ -35,16 +38,6 @@ function formatCurrency(amount: string): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount));
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
-}
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso),
-  );
 }
 
 interface InfoFieldProps {
@@ -65,9 +58,8 @@ type ConfirmAction = "finalize" | "cancel" | "delete" | null;
 
 /**
  * Mirrors pages/SalesInvoiceDetailPage.tsx — see that file for the
- * precedent this follows. No Payment History card: Payment Out (which
- * would populate it, the way Payment In populates the invoice's) isn't
- * implemented yet — see docs/PURCHASE_BILL_MODULE.md.
+ * precedent this follows, including its Payment History card (here
+ * populated by Payment Out allocations instead of Payment In).
  */
 export default function PurchaseBillDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -240,9 +232,9 @@ export default function PurchaseBillDetailPage() {
           <InfoField label="Supplier GSTIN" value={bill.party.gstin} />
           <InfoField label="Supplier Phone" value={bill.party.phone} />
           <InfoField label="Supplier Address" value={bill.party.billing_address} />
-          <InfoField label="Bill Date" value={formatDateOnly(bill.bill_date)} />
+          <InfoField label="Bill Date" value={formatDate(bill.bill_date)} />
           <InfoField label="Payment Terms" value={bill.payment_term_name} />
-          <InfoField label="Due Date" value={formatDateOnly(bill.due_date)} />
+          <InfoField label="Due Date" value={formatDate(bill.due_date)} />
           <InfoField
             label="Tax Mode"
             value={
@@ -378,6 +370,54 @@ export default function PurchaseBillDetailPage() {
               <span>{formatCurrency(bill.balance_amount)}</span>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Payment History</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {bill.payment_history.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No payments made against this bill yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <Table className="min-w-[720px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Payment No</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Mode</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {bill.payment_history.map((entry) => (
+                    <TableRow
+                      key={entry.payment_id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/payments/out/${entry.payment_id}`)}
+                    >
+                      <TableCell className="font-medium">{entry.payment_number}</TableCell>
+                      <TableCell>{formatDate(entry.payment_date)}</TableCell>
+                      <TableCell>
+                        <PaymentModeBadge mode={entry.payment_mode} />
+                      </TableCell>
+                      <TableCell>{entry.reference_number || "—"}</TableCell>
+                      <TableCell>
+                        <PaymentOutStatusBadge status={entry.payment_status} />
+                      </TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatCurrency(entry.amount)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 

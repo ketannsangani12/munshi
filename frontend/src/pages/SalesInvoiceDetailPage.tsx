@@ -21,6 +21,7 @@ import {
 import { PaymentModeBadge } from "@/features/payments/PaymentModeBadge";
 import { PaymentStatusBadge } from "@/features/payments/PaymentStatusBadge";
 import { InvoiceStatusBadge } from "@/features/sales/InvoiceStatusBadge";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import {
   cancelInvoice,
@@ -37,16 +38,6 @@ function formatCurrency(amount: string): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount));
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
-}
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso),
-  );
 }
 
 interface InfoFieldProps {
@@ -234,9 +225,9 @@ export default function SalesInvoiceDetailPage() {
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <InfoField label="Customer" value={invoice.party.name} />
           <InfoField label="Customer GSTIN" value={invoice.party.gstin} />
-          <InfoField label="Invoice Date" value={formatDateOnly(invoice.invoice_date)} />
+          <InfoField label="Invoice Date" value={formatDate(invoice.invoice_date)} />
           <InfoField label="Payment Terms" value={invoice.payment_term_name} />
-          <InfoField label="Due Date" value={formatDateOnly(invoice.due_date)} />
+          <InfoField label="Due Date" value={formatDate(invoice.due_date)} />
           <InfoField
             label="Tax Mode"
             value={
@@ -393,7 +384,7 @@ export default function SalesInvoiceDetailPage() {
                       onClick={() => navigate(`/payments/in/${entry.payment_id}`)}
                     >
                       <TableCell className="font-medium">{entry.payment_number}</TableCell>
-                      <TableCell>{formatDateOnly(entry.payment_date)}</TableCell>
+                      <TableCell>{formatDate(entry.payment_date)}</TableCell>
                       <TableCell>
                         <PaymentModeBadge mode={entry.payment_mode} />
                       </TableCell>

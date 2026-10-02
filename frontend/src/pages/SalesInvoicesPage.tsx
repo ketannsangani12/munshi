@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   Eye,
+  HandCoins,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -39,9 +40,13 @@ import {
   InvoiceFilters,
   type InvoiceFiltersValue,
 } from "@/features/sales/InvoiceFilters";
-import { INVOICE_ROW_TINT_BY_STATUS, InvoiceStatusBadge } from "@/features/sales/InvoiceStatusBadge";
+import {
+  INVOICE_ROW_TINT_BY_STATUS,
+  InvoiceStatusBadge,
+} from "@/features/sales/InvoiceStatusBadge";
+import { ReceivePaymentDialog } from "@/features/sales/ReceivePaymentDialog";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import {
   cancelInvoice,
@@ -53,16 +58,20 @@ import type { SalesInvoiceListItem } from "@/types/sales";
 
 const PAGE_SIZE = 25;
 
+/** A finalized invoice with something still owed (OVERDUE is UNPAID/PARTIALLY_PAID past due). */
+function canReceivePayment(invoice: SalesInvoiceListItem): boolean {
+  return (
+    ["UNPAID", "PARTIALLY_PAID", "OVERDUE"].includes(invoice.status) &&
+    Number(invoice.balance_amount) > 0
+  );
+}
+
 function formatCurrency(amount: string): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount));
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
 }
 
 export default function SalesInvoicesPage() {
@@ -73,6 +82,7 @@ export default function SalesInvoicesPage() {
   const [page, setPage] = useState(1);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [pendingCancel, setPendingCancel] = useState<SalesInvoiceListItem | null>(null);
+  const [pendingReceive, setPendingReceive] = useState<SalesInvoiceListItem | null>(null);
 
   const debouncedSearch = useDebouncedValue(filters.search, 300);
 
@@ -212,11 +222,11 @@ export default function SalesInvoicesPage() {
                     onClick={() => navigate(`/sales/invoices/${invoice.id}`)}
                   >
                     <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
-                    <TableCell>{formatDateOnly(invoice.invoice_date)}</TableCell>
+                    <TableCell>{formatDate(invoice.invoice_date)}</TableCell>
                     <TableCell className="max-w-48 truncate" title={invoice.party_name}>
                       {invoice.party_name}
                     </TableCell>
-                    <TableCell>{formatDateOnly(invoice.due_date)}</TableCell>
+                    <TableCell>{formatDate(invoice.due_date)}</TableCell>
                     <TableCell>{formatCurrency(invoice.grand_total)}</TableCell>
                     <TableCell>{formatCurrency(invoice.paid_amount)}</TableCell>
                     <TableCell>{formatCurrency(invoice.balance_amount)}</TableCell>
@@ -250,6 +260,12 @@ export default function SalesInvoicesPage() {
                             >
                               <Pencil className="size-4" />
                               Edit
+                            </DropdownMenuItem>
+                          )}
+                          {canReceivePayment(invoice) && (
+                            <DropdownMenuItem onSelect={() => setPendingReceive(invoice)}>
+                              <HandCoins className="size-4" />
+                              Receive Payment
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem
@@ -298,6 +314,11 @@ export default function SalesInvoicesPage() {
           )}
         </div>
       )}
+
+      <ReceivePaymentDialog
+        invoice={pendingReceive}
+        onOpenChange={(open) => !open && setPendingReceive(null)}
+      />
 
       <ConfirmDialog
         open={pendingCancel !== null}

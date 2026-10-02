@@ -21,7 +21,12 @@ const currency = new Intl.NumberFormat("en-IN", {
 });
 const quantity = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 const integer = new Intl.NumberFormat("en-IN");
-const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
+
+/** "2026-09-25" -> "25/09/2026" — read straight from the ISO date, so no timezone can shift it. */
+function formatDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return year && month && day ? `${day}/${month}/${year}` : iso;
+}
 
 /** Display text for one report value; money/quantities arrive as exact decimal strings. */
 export function formatReportValue(kind: ReportValueKind, value: unknown): string {
@@ -36,7 +41,7 @@ export function formatReportValue(kind: ReportValueKind, value: unknown): string
     case "percent":
       return `${Number(value)}%`;
     case "date":
-      return dateFormat.format(new Date(`${String(value)}T00:00:00`));
+      return formatDate(String(value));
     default:
       return String(value);
   }

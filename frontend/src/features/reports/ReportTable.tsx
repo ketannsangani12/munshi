@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,14 @@ interface ReportTableProps {
   rows: ReportRow[];
   /** Called for `FILTER:<param>` links — e.g. clicking a category narrows the report to it. */
   onFilter?: (param: string, value: string) => void;
+  /** Renders a trailing "Actions" cell per row (e.g. the Sales Report's invoice menu). */
+  renderActions?: (row: ReportRow) => ReactNode;
+}
+
+/** A stable identity per row, so per-row UI state survives refetches and removals. */
+function rowKey(row: ReportRow, index: number): string {
+  const id = row.id ?? row.transaction_id;
+  return id === null || id === undefined ? `row-${index}` : `${row.transaction_type ?? ""}-${id}`;
 }
 
 /**
@@ -31,7 +40,7 @@ interface ReportTableProps {
  * driven by the backend's column definitions. Read-only: links go to the
  * source documents, which remain the only place to change anything.
  */
-export function ReportTable({ columns, rows, onFilter }: ReportTableProps) {
+export function ReportTable({ columns, rows, onFilter, renderActions }: ReportTableProps) {
   const visible = columns.filter((column) => !column.export_only);
 
   return (
@@ -47,11 +56,16 @@ export function ReportTable({ columns, rows, onFilter }: ReportTableProps) {
                 {column.label}
               </TableHead>
             ))}
+            {renderActions && (
+              <TableHead className="bg-background sticky right-0 border-l text-right">
+                Actions
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row, index) => (
-            <TableRow key={index}>
+            <TableRow key={rowKey(row, index)}>
               {visible.map((column) => (
                 <TableCell
                   key={column.key}
@@ -63,6 +77,11 @@ export function ReportTable({ columns, rows, onFilter }: ReportTableProps) {
                   <ReportCell column={column} row={row} onFilter={onFilter} />
                 </TableCell>
               ))}
+              {renderActions && (
+                <TableCell className="bg-background sticky right-0 border-l text-right">
+                  {renderActions(row)}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>

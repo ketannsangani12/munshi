@@ -45,5 +45,9 @@ def serialize_row(
 def serialize_summary(
     summary: dict[str, Any], fields: list[SummaryField] | tuple[SummaryField, ...]
 ) -> dict[str, Any]:
-    kinds = {summary_field.key: summary_field.kind for summary_field in fields}
+    kinds = {
+        field.key: field.kind
+        for summary_field in fields
+        for field in (summary_field, *summary_field.details)
+    }
     return {key: format_value(value, kinds.get(key)) for key, value in summary.items()}

@@ -111,38 +111,39 @@ def _document_report(*, purchase: bool) -> ReportDefinition:
         if purchase
         else ("Invoice", "Customer", "SALES_INVOICE")
     )
-    note = "Debit Notes" if purchase else "Credit Notes"
-    gross = "Gross Purchase" if purchase else "Gross Sales"
-    net = "Net Purchase" if purchase else "Net Sales"
-    round_off = (Column("round_off", "Round Off", MONEY),) if purchase else ()
     return ReportDefinition(
         slug="purchases" if purchase else "sales",
         title="Purchase Report" if purchase else "Sales Report",
         description=(
-            f"Finalized purchase bills with their stored totals and tax; {note.lower()} shown separately."
+            "Finalized purchase bills with their totals and how each was paid."
             if purchase
-            else f"Finalized sales invoices with their stored totals and tax; {note.lower()} shown separately."
+            else "Finalized sales invoices with their totals and how each was paid."
         ),
+        # Each document with its amount, what's still owed on it and when —
+        # the tax breakdown lives in the GST / Tax Summary.
         columns=(
             Column("date", "Date", DATE),
             Column("number", f"{noun} No.", TEXT, link_type=link, link_id_key="id"),
             _party(party_label),
-            Column("subtotal", "Subtotal", MONEY),
-            Column("discount_amount", "Discount", MONEY),
-            *_tax_columns(),
-            *round_off,
-            Column("total", "Total", MONEY),
+            Column("transaction", "Transaction", TEXT),
+            Column("payment_type", "Payment Type", TEXT),
+            Column("total", "Amount", MONEY),
+            Column("balance", "Balance", MONEY),
+            Column("due_date", "Due Date", DATE),
             Column("status", "Status", STATUS),
         ),
+        # One headline card: the documents' total, split into what's been
+        # settled by payments and what's still outstanding.
         summary_fields=(
-            SummaryField("document_count", "Purchase Bills" if purchase else "Invoices", INTEGER),
-            SummaryField("subtotal", "Subtotal"),
-            SummaryField("discount_amount", "Discount"),
-            *_tax_summary(),
-            *((SummaryField("round_off", "Round Off"),) if purchase else ()),
-            SummaryField("gross_total", gross),
-            SummaryField("note_total", note, tone="negative"),
-            SummaryField("net_total", net, tone="positive"),
+            SummaryField(
+                "gross_total",
+                "Total Purchase Amount" if purchase else "Total Sales Amount",
+                details=(
+                    SummaryField("received_amount", "Paid" if purchase else "Received"),
+                    SummaryField("notes_applied", "Debit Notes" if purchase else "Credit Notes"),
+                    SummaryField("balance_amount", "Balance"),
+                ),
+            ),
         ),
         filters=(
             FROM_DATE,
@@ -154,13 +155,7 @@ def _document_report(*, purchase: bool) -> ReportDefinition:
         ),
         orderings=DOCUMENT_ORDERINGS,
         default_ordering="-date",
-        totals=(
-            ("subtotal", "subtotal"),
-            ("discount_amount", "discount_amount"),
-            *_TAX_TOTALS,
-            *((("round_off", "round_off"),) if purchase else ()),
-            ("total", "gross_total"),
-        ),
+        totals=(("total", "gross_total"), ("balance", "balance_amount")),
         empty_message=(
             "No purchase records found for the selected filters."
             if purchase

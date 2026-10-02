@@ -5,6 +5,7 @@ import { Navigate, useParams } from "react-router";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import { getPurchaseBill } from "@/services/purchaseBillService";
 
@@ -14,10 +15,6 @@ function formatCurrency(amount: string): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount));
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
 }
 
 /**
@@ -73,8 +70,8 @@ export default function PurchaseBillPrintPage() {
           <p className="mt-1 text-sm">{bill.bill_number}</p>
         </div>
         <div className="text-right text-sm">
-          <p>Bill Date: {formatDateOnly(bill.bill_date)}</p>
-          <p>Due Date: {formatDateOnly(bill.due_date)}</p>
+          <p>Bill Date: {formatDate(bill.bill_date)}</p>
+          <p>Due Date: {formatDate(bill.due_date)}</p>
           <p>Payment Terms: {bill.payment_term_name || "Due on Bill Date"}</p>
         </div>
       </div>

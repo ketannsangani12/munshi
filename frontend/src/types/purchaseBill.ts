@@ -1,3 +1,4 @@
+import type { PaymentMode, PaymentOutStatus } from "./payment";
 import type { DiscountType, TaxMode } from "./sales";
 
 /** Mirrors apps.purchases.models.PurchaseBill.Status. OVERDUE is display-only — see the backend docstring. */
@@ -5,6 +6,18 @@ export type PurchaseBillStatus =
   "DRAFT" | "UNPAID" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" | "CANCELLED";
 
 export type { DiscountType, TaxMode };
+
+/** One Payment Out allocation applied to a bill (PurchaseBillDetailSerializer.payment_history). */
+export interface BillPaymentHistoryRow {
+  payment_id: number;
+  payment_number: string;
+  payment_date: string;
+  payment_mode: PaymentMode;
+  reference_number: string;
+  payment_status: PaymentOutStatus;
+  /** This allocation's share, not the whole payment. */
+  amount: string;
+}
 
 /** Row shape returned by GET /api/purchase-bills/ (PurchaseBillListSerializer). */
 export interface PurchaseBillListItem {
@@ -124,6 +137,7 @@ export interface PurchaseBill {
   notes: string;
   terms_and_conditions: string;
   items: PurchaseBillItemRow[];
+  payment_history: BillPaymentHistoryRow[];
   created_by_name: string;
   created_at: string;
   updated_at: string;

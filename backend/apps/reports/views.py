@@ -27,7 +27,7 @@ from apps.common.permissions import HasCompany
 
 from .definitions import ReportData, ReportDefinition
 from .exports import MAX_EXPORT_ROWS, render_report_csv, render_report_pdf
-from .formatting import serialize_row, serialize_summary
+from .formatting import format_value, serialize_row, serialize_summary
 from .params import ReportParams, parse_report_params
 from .registry import REPORTS
 
@@ -117,3 +117,23 @@ class ReportExportView(ReportMixin, APIView):
             response = HttpResponse(pdf, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{file_name}"'
         return response
+
+
+def _jsonable(value):
+    """Money/quantities as fixed-point strings and dates as ISO — never floats."""
+    if isinstance(value, dict):
+        return {key: _jsonable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(item) for item in value]
+    return format_value(value)
+
+
+class DashboardView(APIView):
+    """GET /api/reports/dashboard/ — the current financial year's business snapshot."""
+
+    permission_classes = [permissions.IsAuthenticated, HasCompany]
+
+    def get(self, request: Request) -> Response:
+        from .services.dashboard import build_dashboard
+
+        return Response(_jsonable(build_dashboard(request.user.company)))

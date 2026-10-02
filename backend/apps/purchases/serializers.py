@@ -25,6 +25,7 @@ from rest_framework import serializers
 
 from apps.items.models import Item
 from apps.parties.models import Party
+from apps.sales.serializers import InvoicePaymentHistorySerializer
 from apps.settings.models import PaymentTerm
 from apps.settings.services import resolve_payment_term
 
@@ -203,6 +204,7 @@ class PurchaseBillDetailSerializer(serializers.ModelSerializer):
     items = PurchaseBillItemSerializer(many=True, read_only=True)
     balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     status = serializers.SerializerMethodField()
+    payment_history = serializers.SerializerMethodField()
     created_by_name = serializers.CharField(source="created_by.name", read_only=True, default="")
 
     class Meta:
@@ -236,6 +238,7 @@ class PurchaseBillDetailSerializer(serializers.ModelSerializer):
             "notes",
             "terms_and_conditions",
             "items",
+            "payment_history",
             "created_by_name",
             "created_at",
             "updated_at",
@@ -244,6 +247,26 @@ class PurchaseBillDetailSerializer(serializers.ModelSerializer):
 
     def get_status(self, bill: PurchaseBill) -> str:
         return services.display_status(bill)
+
+    def get_payment_history(self, bill: PurchaseBill) -> list[dict]:
+        """
+        Every PAID or CANCELLED Payment Out ever allocated to this bill, most
+        recent first — the mirror of the Sales Invoice's own payment history
+        (drafts excluded: nothing has happened for them yet). Each row's
+        ``amount`` is that allocation's share, not the whole payment.
+        """
+        # Local import: apps.payments FKs PurchaseBill, so a module-level
+        # import here would be circular at app-loading time.
+        from apps.payments.models import PaymentOut
+
+        allocations = (
+            bill.payment_allocations.exclude(payment__status=PaymentOut.Status.DRAFT)
+            .select_related("payment")
+            .order_by("-payment__payment_date", "-id")
+        )
+        # The invoice serializer reads only ``payment.*`` and ``amount``,
+        # which a Payment Out allocation has identically.
+        return InvoicePaymentHistorySerializer(allocations, many=True).data
 
 
 class PurchaseBillCreateUpdateSerializer(serializers.ModelSerializer):

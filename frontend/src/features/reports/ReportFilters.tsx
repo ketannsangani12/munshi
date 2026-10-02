@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
+import { PeriodFilter } from "@/components/common/PeriodFilter";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,19 @@ import { listItemCategories } from "@/services/itemCategoryService";
 import type { ReportDefinition, ReportFilterSpec } from "@/types/report";
 
 const ALL = "__all__";
+
+/** The period filter's "everything" option, named for what each report lists. */
+const ALL_PERIOD_LABELS: Record<string, string> = {
+  sales: "All Sale Invoices",
+  purchases: "All Purchase Bills",
+  "day-book": "All Transactions",
+  "all-transactions": "All Transactions",
+  "payment-in": "All Payments",
+  "payment-out": "All Payments",
+  expenses: "All Expenses",
+  "sale-aging": "All Sale Invoices",
+  "purchase-aging": "All Purchase Bills",
+};
 
 interface ReportFiltersProps {
   definition: ReportDefinition;
@@ -50,23 +64,15 @@ export function ReportFilters({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
       {(has("from_date") || has("to_date")) && (
-        <div className="flex items-center gap-2">
-          <DatePicker
-            value={values.from_date ?? ""}
-            onChange={(value) => onChange("from_date", value)}
-            placeholder="From"
-            className="sm:w-40"
-            aria-label="From date"
-          />
-          <span className="text-muted-foreground text-sm">to</span>
-          <DatePicker
-            value={values.to_date ?? ""}
-            onChange={(value) => onChange("to_date", value)}
-            placeholder="To"
-            className="sm:w-40"
-            aria-label="To date"
-          />
-        </div>
+        <PeriodFilter
+          fromDate={values.from_date ?? ""}
+          toDate={values.to_date ?? ""}
+          allLabel={ALL_PERIOD_LABELS[definition.slug] ?? "All Dates"}
+          onChange={(fromDate, toDate) => {
+            onChange("from_date", fromDate);
+            onChange("to_date", toDate);
+          }}
+        />
       )}
 
       {has("as_of_date") && (

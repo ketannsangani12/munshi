@@ -98,6 +98,7 @@ export default function PaymentInEditPage() {
         defaultValues={paymentToFormValues(payment)}
         onSubmit={handleSubmit}
         allowReceive
+        partyLabel={payment.party.name}
       />
     </div>
   );

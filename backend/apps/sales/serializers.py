@@ -42,6 +42,19 @@ class InvoicePartySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class InvoiceCompanySerializer(serializers.Serializer):
+    """
+    The seller's letterhead for the print view — the invoice's own company
+    (never another), the same fields the PDF header prints.
+    """
+
+    name = serializers.CharField()
+    address = serializers.CharField()
+    phone = serializers.CharField()
+    gstin = serializers.CharField()
+    state = serializers.CharField()
+
+
 class InvoicePaymentHistorySerializer(serializers.Serializer):
     """
     One row of an invoice's payment history — a receipt of money actually
@@ -214,6 +227,7 @@ class CreditableInvoiceSerializer(serializers.ModelSerializer):
 class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
     """Full representation for the invoice detail page, print view, and PDF."""
 
+    company = InvoiceCompanySerializer(read_only=True)
     party = InvoicePartySerializer(read_only=True)
     items = SalesInvoiceItemSerializer(many=True, read_only=True)
     balance_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
@@ -226,6 +240,7 @@ class SalesInvoiceDetailSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "invoice_number",
+            "company",
             "party",
             "invoice_date",
             "due_date",

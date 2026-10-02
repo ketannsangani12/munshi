@@ -120,11 +120,11 @@ def parse_report_params(
 
 def period_label(params: ReportParams) -> str:
     if params.as_of_date and not (params.from_date or params.to_date):
-        return f"As of {params.as_of_date:%d-%m-%Y}"
+        return f"As of {params.as_of_date:%d/%m/%Y}"
     if params.from_date and params.to_date:
-        return f"{params.from_date:%d-%m-%Y} to {params.to_date:%d-%m-%Y}"
+        return f"{params.from_date:%d/%m/%Y} to {params.to_date:%d/%m/%Y}"
     if params.from_date:
-        return f"From {params.from_date:%d-%m-%Y}"
+        return f"From {params.from_date:%d/%m/%Y}"
     if params.to_date:
-        return f"Up to {params.to_date:%d-%m-%Y}"
+        return f"Up to {params.to_date:%d/%m/%Y}"
     return "All dates"

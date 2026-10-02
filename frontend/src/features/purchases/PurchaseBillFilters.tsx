@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 
+import { PeriodFilter } from "@/components/common/PeriodFilter";
 import { Button } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -80,23 +80,12 @@ export function PurchaseBillFilters({ value, onChange }: PurchaseBillFiltersProp
         />
       </div>
 
-      <div className="flex items-center gap-2">
-        <DatePicker
-          value={value.dateFrom}
-          onChange={(dateFrom) => onChange({ ...value, dateFrom })}
-          placeholder="From"
-          className="sm:w-40"
-          aria-label="From date"
-        />
-        <span className="text-muted-foreground text-sm">to</span>
-        <DatePicker
-          value={value.dateTo}
-          onChange={(dateTo) => onChange({ ...value, dateTo })}
-          placeholder="To"
-          className="sm:w-40"
-          aria-label="To date"
-        />
-      </div>
+      <PeriodFilter
+        fromDate={value.dateFrom}
+        toDate={value.dateTo}
+        allLabel="All Purchase Bills"
+        onChange={(dateFrom, dateTo) => onChange({ ...value, dateFrom, dateTo })}
+      />
 
       {hasActiveFilters && (
         <Button variant="ghost" size="sm" onClick={() => onChange(DEFAULT_PURCHASE_BILL_FILTERS)}>
