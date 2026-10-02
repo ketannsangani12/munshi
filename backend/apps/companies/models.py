@@ -34,6 +34,28 @@ class Company(TimeStampedModel):
     # calculation (see apps.sales.services.suggest_tax_mode).
     state = models.CharField(max_length=100, blank=True)
 
+    # --- Firm profile (Settings -> Edit Firm). All optional; shown on the
+    # printed invoice when present. See apps.companies.serializers.
+    email = models.EmailField(blank=True)
+    pincode = models.CharField(max_length=10, blank=True)
+
+    class BusinessType(models.TextChoices):
+        RETAIL = "RETAIL", "Retail"
+        WHOLESALE = "WHOLESALE", "Wholesale"
+        DISTRIBUTOR = "DISTRIBUTOR", "Distributor"
+        MANUFACTURER = "MANUFACTURER", "Manufacturer"
+        SERVICE = "SERVICE", "Service"
+        OTHER = "OTHER", "Other"
+
+    business_type = models.CharField(max_length=20, choices=BusinessType.choices, blank=True)
+    business_category = models.CharField(max_length=100, blank=True)
+    description = models.CharField(max_length=160, blank=True)
+    logo = models.ImageField(upload_to="company/logos/", blank=True)
+    signature = models.ImageField(upload_to="company/signatures/", blank=True)
+    # Custom label/value pairs (e.g. "PAN", "MSME No.") the firm wants on
+    # its documents: a list of {"label", "value", "show_on_invoice"}.
+    additional_fields = models.JSONField(default=list, blank=True)
+
     # Configurable invoice number prefix (e.g. "INV-"). See
     # apps.sales.services.generate_invoice_number.
     invoice_prefix = models.CharField(max_length=10, default="INV-")

@@ -50,9 +50,34 @@ class InvoiceCompanySerializer(serializers.Serializer):
 
     name = serializers.CharField()
     address = serializers.CharField()
+    pincode = serializers.CharField()
     phone = serializers.CharField()
+    email = serializers.CharField()
     gstin = serializers.CharField()
     state = serializers.CharField()
+    logo_url = serializers.SerializerMethodField()
+    signature_url = serializers.SerializerMethodField()
+    additional_fields = serializers.SerializerMethodField()
+
+    def _absolute(self, field) -> str | None:
+        if not field:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(field.url) if request else field.url
+
+    def get_logo_url(self, company) -> str | None:
+        return self._absolute(company.logo)
+
+    def get_signature_url(self, company) -> str | None:
+        return self._absolute(company.signature)
+
+    def get_additional_fields(self, company) -> list[dict]:
+        """Only the firm's custom fields marked to print, with a value."""
+        return [
+            {"label": field["label"], "value": field["value"]}
+            for field in company.additional_fields or []
+            if field.get("show_on_invoice", True) and field.get("value")
+        ]
 
 
 class InvoicePaymentHistorySerializer(serializers.Serializer):

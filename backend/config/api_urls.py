@@ -12,6 +12,7 @@ from django.urls import include, path
 urlpatterns = [
     path("", include("apps.common.urls")),
     path("auth/", include("apps.users.urls")),
+    path("company/", include("apps.companies.urls")),
     path("settings/", include("apps.settings.urls")),
     path("banking/", include("apps.banking.urls")),
     path("parties/", include("apps.parties.urls")),

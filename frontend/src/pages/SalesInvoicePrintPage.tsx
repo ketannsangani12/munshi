@@ -102,20 +102,44 @@ export default function SalesInvoicePrintPage() {
         <div className="space-y-6 px-10 py-7 print:space-y-4 print:px-2 print:py-4">
           {/* Letterhead */}
           <header className="flex items-start justify-between gap-6">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{company.name}</h1>
-              {company.address && (
-                <p className="mt-1 max-w-sm text-sm leading-relaxed whitespace-pre-line text-slate-600">
-                  {company.address}
-                </p>
+            <div className="flex min-w-0 items-start gap-4">
+              {company.logo_url && (
+                <img
+                  src={company.logo_url}
+                  alt={`${company.name} logo`}
+                  className="size-20 shrink-0 rounded-lg object-contain print:size-16"
+                />
               )}
-              <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-600">
-                {company.phone && <span>Phone: {company.phone}</span>}
-                {company.state && <span>State: {company.state}</span>}
+              <div className="min-w-0">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900">{company.name}</h1>
+                {company.address && (
+                  <p className="mt-1 max-w-sm text-sm leading-snug whitespace-pre-line text-slate-600">
+                    {company.address}
+                    {company.pincode && !company.address.includes(company.pincode)
+                      ? ` - ${company.pincode}`
+                      : ""}
+                  </p>
+                )}
+                <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-600">
+                  {company.phone && <span>Phone: {company.phone}</span>}
+                  {company.email && <span>Email: {company.email}</span>}
+                  {company.state && <span>State: {company.state}</span>}
+                </div>
+                {company.gstin && (
+                  <p className="mt-1 text-sm font-semibold text-slate-700">
+                    GSTIN: {company.gstin}
+                  </p>
+                )}
+                {company.additional_fields.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-600">
+                    {company.additional_fields.map((field) => (
+                      <span key={field.label}>
+                        {field.label}: {field.value}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-              {company.gstin && (
-                <p className="mt-1 text-sm font-semibold text-slate-700">GSTIN: {company.gstin}</p>
-              )}
             </div>
             <div className="shrink-0 text-right">
               <p className="text-3xl font-extrabold tracking-wide text-indigo-700">TAX INVOICE</p>
@@ -321,19 +345,27 @@ export default function SalesInvoicePrintPage() {
             className="flex items-end justify-between gap-6 pt-4 print:pt-0"
             style={{ breakInside: "avoid" }}
           >
-            <p className="text-sm text-slate-500">Thank you for your business!</p>
+            <div>
+              <p className="text-sm text-slate-500">Thank you for your business!</p>
+              <p className="mt-1 text-xs text-slate-400">This is a computer-generated invoice.</p>
+            </div>
             <div className="w-56 text-center">
               <p className="text-sm font-semibold text-slate-800">For {company.name}</p>
-              <div className="mt-10 border-t border-slate-300 pt-1 text-xs text-slate-500">
+              {company.signature_url ? (
+                <img
+                  src={company.signature_url}
+                  alt="Authorised signature"
+                  className="mx-auto mt-1 h-12 max-w-full object-contain mix-blend-multiply"
+                />
+              ) : (
+                <div className="h-10" />
+              )}
+              <div className="border-t border-slate-300 pt-1 text-xs text-slate-500">
                 Authorised Signatory
               </div>
             </div>
           </footer>
         </div>
-
-        <p className="border-t border-slate-100 bg-slate-50 py-2 text-center text-xs text-slate-400">
-          This is a computer-generated invoice.
-        </p>
       </article>
     </div>
   );

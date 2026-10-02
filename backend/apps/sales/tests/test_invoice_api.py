@@ -289,7 +289,22 @@ class InvoiceRetrievalTests(SalesInvoiceApiTestCase):
         self.assertEqual(company["name"], "Munshi Test Co")
         self.assertEqual(company["gstin"], "24ABCDE1234F1Z5")
         self.assertEqual(company["address"], "12 Ring Road, Surat")
-        self.assertEqual(set(company), {"name", "address", "phone", "gstin", "state"})
+        self.assertEqual(
+            set(company),
+            {
+                "name",
+                "address",
+                "pincode",
+                "phone",
+                "email",
+                "gstin",
+                "state",
+                "logo_url",
+                "signature_url",
+                "additional_fields",
+            },
+        )
+        self.assertIsNone(company["logo_url"])
 
     def test_cannot_retrieve_another_companys_invoice(self) -> None:
         data = self.create_invoice()

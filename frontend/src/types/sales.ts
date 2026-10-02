@@ -72,9 +72,15 @@ export interface SalesInvoiceItemRow {
 export interface InvoiceCompany {
   name: string;
   address: string;
+  pincode: string;
   phone: string;
+  email: string;
   gstin: string;
   state: string;
+  logo_url: string | null;
+  signature_url: string | null;
+  /** Only the firm's custom fields marked "show on invoice". */
+  additional_fields: { label: string; value: string }[];
 }
 
 export interface InvoiceParty {
