@@ -4,6 +4,9 @@ import type { ApiErrorBody } from "@/types/api";
 import { API_BASE_URL } from "@/utils/env";
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from "@/utils/tokenStorage";
 
+export const LOGIN_PATH = "/auth/login/";
+const REFRESH_PATH = "/auth/refresh/";
+
 /**
  * Central Axios instance. Every feature service (authService, and later
  * partyService, itemService, ...) goes through this client instead of
@@ -28,7 +31,7 @@ export function setUnauthorizedHandler(handler: () => void): void {
 
 apiClient.interceptors.request.use((config) => {
   const token = getAccessToken();
-  if (token) {
+  if (token && config.url !== LOGIN_PATH) {
     config.headers.set("Authorization", `Bearer ${token}`);
   }
   return config;
@@ -45,10 +48,9 @@ async function refreshAccessToken(): Promise<string> {
   if (!refreshToken) {
     throw new Error("No refresh token available.");
   }
-  const { data } = await refreshClient.post<{ access: string; refresh?: string }>(
-    "/auth/refresh/",
-    { refresh: refreshToken },
-  );
+  const { data } = await refreshClient.post<{ access: string; refresh?: string }>(REFRESH_PATH, {
+    refresh: refreshToken,
+  });
   setTokens({ access: data.access, refresh: data.refresh ?? refreshToken });
   return data.access;
 }
@@ -57,10 +59,11 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as RetryableConfig | undefined;
-    const isRefreshCall = originalRequest?.url?.includes("/auth/refresh/");
+    const requestUrl = originalRequest?.url;
+    const isCredentialRequest = requestUrl === LOGIN_PATH || requestUrl === REFRESH_PATH;
     const isAuthError = error.response?.status === 401;
 
-    if (!isAuthError || !originalRequest || originalRequest._retried || isRefreshCall) {
+    if (!isAuthError || !originalRequest || originalRequest._retried || isCredentialRequest) {
       return Promise.reject(error);
     }
 

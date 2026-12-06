@@ -1,10 +1,10 @@
-import { apiClient } from "./apiClient";
+import { apiClient, LOGIN_PATH } from "./apiClient";
 import type { LoginPayload, LoginResponse, User } from "@/types/auth";
 import { clearTokens, getRefreshToken, setTokens } from "@/utils/tokenStorage";
 
 /** POST /api/auth/login/ — stores the returned token pair and returns the user. */
 export async function login(payload: LoginPayload): Promise<User> {
-  const { data } = await apiClient.post<LoginResponse>("/auth/login/", payload);
+  const { data } = await apiClient.post<LoginResponse>(LOGIN_PATH, payload);
   setTokens({ access: data.access, refresh: data.refresh });
   return data.user;
 }
