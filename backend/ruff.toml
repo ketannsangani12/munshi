@@ -1,9 +1,8 @@
-[tool.ruff]
 line-length = 100
 target-version = "py313"
 exclude = [".venv", "**/migrations/*"]
 
-[tool.ruff.lint]
+[lint]
 select = [
     "E",   # pycodestyle errors
     "W",   # pycodestyle warnings
@@ -18,9 +17,9 @@ ignore = [
     "E501", # line length is handled by the formatter
 ]
 
-[tool.ruff.lint.isort]
+[lint.isort]
 known-first-party = ["apps", "config"]
 
-[tool.ruff.format]
+[format]
 quote-style = "double"
 indent-style = "space"
