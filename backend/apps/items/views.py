@@ -1,4 +1,5 @@
 from django.db.models import QuerySet
+from django.db.models.deletion import ProtectedError
 from rest_framework import filters, generics, permissions, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
@@ -251,5 +252,10 @@ class UnitDetailView(UnitQuerysetMixin, generics.RetrieveUpdateDestroyAPIView):
                     ]
                 }
             )
-        unit.delete()
+        try:
+            unit.delete()
+        except ProtectedError as error:
+            raise ValidationError(
+                {"non_field_errors": ["This unit has linked records. Deactivate it instead."]}
+            ) from error
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -11,6 +11,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.common.validators import PHONE_RE
 from apps.parties.models import GSTIN_VALIDATOR
 
 from .models import Company
@@ -18,7 +19,6 @@ from .models import Company
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_ADDITIONAL_FIELDS = 10
-PHONE_RE = re.compile(r"^[0-9+\-\s()]{6,20}$")
 PINCODE_RE = re.compile(r"^[1-9][0-9]{5}$")
 
 

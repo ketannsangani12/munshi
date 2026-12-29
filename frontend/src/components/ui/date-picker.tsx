@@ -13,11 +13,14 @@ interface DatePickerProps {
   /** Called with the picked date as an ISO string, or "" if cleared. */
   onChange: (value: string) => void;
   placeholder?: string;
+  min?: string;
+  max?: string;
   disabled?: boolean;
   id?: string;
   /** Same convention as native inputs' aria-invalid, for the shared FieldError pattern. */
   "aria-invalid"?: boolean;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   className?: string;
 }
 
@@ -32,16 +35,25 @@ export function DatePicker({
   value,
   onChange,
   placeholder = "Pick a date...",
+  min,
+  max,
   disabled = false,
   id,
   className,
   "aria-invalid": ariaInvalid,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
 
   const selectedDate = value ? parseISO(value) : undefined;
   const isValidDate = selectedDate && isValid(selectedDate);
+  const minDate = min ? parseISO(min) : undefined;
+  const maxDate = max ? parseISO(max) : undefined;
+  const disabledDays = [
+    ...(minDate ? [{ before: minDate }] : []),
+    ...(maxDate ? [{ after: maxDate }] : []),
+  ];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -53,6 +65,7 @@ export function DatePicker({
           disabled={disabled}
           aria-invalid={ariaInvalid}
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           className={cn("w-full justify-start font-normal", className)}
         >
           <CalendarIcon className="text-muted-foreground size-4" />
@@ -65,9 +78,10 @@ export function DatePicker({
         <Calendar
           mode="single"
           selected={isValidDate ? selectedDate : undefined}
-          defaultMonth={isValidDate ? selectedDate : new Date()}
-          startMonth={new Date(new Date().getFullYear() - 100, 0)}
-          endMonth={new Date(new Date().getFullYear() + 10, 11)}
+          defaultMonth={isValidDate ? selectedDate : (maxDate ?? new Date())}
+          startMonth={minDate ?? new Date(new Date().getFullYear() - 100, 0)}
+          endMonth={maxDate ?? new Date(new Date().getFullYear() + 10, 11)}
+          disabled={disabledDays}
           onSelect={(date) => {
             onChange(date ? format(date, "yyyy-MM-dd") : "");
             setOpen(false);

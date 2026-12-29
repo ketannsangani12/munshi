@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.db.models import QuerySet
+from django.db.models.deletion import ProtectedError
 from django.utils.dateparse import parse_date
 from rest_framework import filters, generics, permissions, status
 from rest_framework.exceptions import ValidationError
@@ -116,7 +117,12 @@ class PartyDetailView(PartyQuerysetMixin, generics.RetrieveUpdateDestroyAPIView)
                     ]
                 }
             )
-        party.delete()
+        try:
+            party.delete()
+        except ProtectedError as error:
+            raise ValidationError(
+                {"non_field_errors": ["This party has linked records. Deactivate it instead."]}
+            ) from error
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -135,14 +141,22 @@ def _resolve_ledger_type(party: Party, requested: str | None) -> str:
     if party.party_type == Party.PartyType.BOTH:
         if requested is None:
             raise ValidationError(
-                {"ledger_type": ["Required for a party of type BOTH — choose CUSTOMER or SUPPLIER."]}
+                {
+                    "ledger_type": [
+                        "Required for a party of type BOTH — choose CUSTOMER or SUPPLIER."
+                    ]
+                }
             )
         return requested
 
     natural = "CUSTOMER" if party.party_type == Party.PartyType.CUSTOMER else "SUPPLIER"
     if requested is not None and requested != natural:
         raise ValidationError(
-            {"ledger_type": [f"This party is {party.get_party_type_display()} — ledger_type must be {natural}."]}
+            {
+                "ledger_type": [
+                    f"This party is {party.get_party_type_display()} — ledger_type must be {natural}."
+                ]
+            }
         )
     return natural
 
@@ -198,7 +212,9 @@ class PartyLedgerListView(PartyLedgerQueryMixin, generics.GenericAPIView):
 
         page = self.paginate_queryset(entries)
         serializer = self.get_serializer(
-            page, many=True, context={**self.get_serializer_context(), "ledger_type": parsed["ledger_type"]}
+            page,
+            many=True,
+            context={**self.get_serializer_context(), "ledger_type": parsed["ledger_type"]},
         )
         return self.get_paginated_response(serializer.data)
 

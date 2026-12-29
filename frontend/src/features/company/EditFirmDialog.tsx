@@ -26,6 +26,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { INDIAN_STATES_AND_UTS } from "@/lib/geography";
+import { PHONE_MAX, PHONE_RE } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { toApiError } from "@/services/apiClient";
 import { updateCompanyProfile } from "@/services/companyService";
@@ -39,7 +40,6 @@ import { ImagePicker } from "./ImagePicker";
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const NONE = "__none__";
-const PHONE_MAX = 20;
 const DESCRIPTION_MAX = 160;
 const MAX_ADDITIONAL = 10;
 
@@ -54,10 +54,7 @@ const firmSchema = z.object({
     .string()
     .trim()
     .max(PHONE_MAX)
-    .refine(
-      (value) => value === "" || /^[0-9+\-\s()]{6,20}$/.test(value),
-      "Enter a valid phone number.",
-    ),
+    .refine((value) => value === "" || PHONE_RE.test(value), "Enter a valid phone number."),
   email: z
     .string()
     .trim()

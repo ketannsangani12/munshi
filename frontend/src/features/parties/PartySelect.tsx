@@ -24,6 +24,10 @@ interface PartySelectProps {
   valueLabel?: string;
   placeholder?: string;
   disabled?: boolean;
+  id?: string;
+  includeInactive?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }
 
 /**
@@ -39,15 +43,23 @@ export function PartySelect({
   valueLabel,
   placeholder = "Select a party...",
   disabled = false,
+  id,
+  includeInactive = false,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: PartySelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["parties", "select", debouncedSearch],
+    queryKey: ["parties", "select", debouncedSearch, includeInactive],
     queryFn: () =>
-      listParties({ search: debouncedSearch || undefined, is_active: true, page_size: 50 }),
+      listParties({
+        search: debouncedSearch || undefined,
+        is_active: includeInactive ? undefined : true,
+        page_size: 50,
+      }),
     enabled: open,
     staleTime: 30_000,
   });
@@ -65,10 +77,13 @@ export function PartySelect({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           disabled={disabled}
           className="w-full justify-between font-normal"
         >

@@ -27,7 +27,17 @@ import ItemDetailPage from "@/pages/ItemDetailPage";
 import ItemEditPage from "@/pages/ItemEditPage";
 import ItemNewPage from "@/pages/ItemNewPage";
 import ItemsPage from "@/pages/ItemsPage";
+import JobWorkEntriesPage from "@/pages/JobWorkEntriesPage";
+import JobWorkAssignmentFormPage from "@/pages/JobWorkAssignmentFormPage";
+import JobWorkEntryDetailPage from "@/pages/JobWorkEntryDetailPage";
+import JobWorkEntryFormPage from "@/pages/JobWorkEntryFormPage";
+import KarigarDetailPage from "@/pages/KarigarDetailPage";
+import KarigarFormPage from "@/pages/KarigarFormPage";
+import KarigarsPage from "@/pages/KarigarsPage";
 import LoginPage from "@/pages/LoginPage";
+import MachineDetailPage from "@/pages/MachineDetailPage";
+import MachineFormPage from "@/pages/MachineFormPage";
+import MachinesPage from "@/pages/MachinesPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import PartiesPage from "@/pages/PartiesPage";
 import PartyDetailPage from "@/pages/PartyDetailPage";
@@ -98,6 +108,23 @@ export function AppRoutes() {
           <Route path="/items/new" element={<ItemNewPage />} />
           <Route path="/items/:id" element={<ItemDetailPage />} />
           <Route path="/items/:id/edit" element={<ItemEditPage />} />
+          <Route path="/job-work/entries" element={<JobWorkEntriesPage />} />
+          <Route path="/job-work/entries/new" element={<JobWorkEntryFormPage />} />
+          <Route path="/job-work/entries/:id" element={<JobWorkEntryDetailPage />} />
+          <Route path="/job-work/entries/:id/edit" element={<JobWorkEntryFormPage />} />
+          <Route path="/job-work/entries/:id/assign" element={<JobWorkAssignmentFormPage />} />
+          <Route
+            path="/job-work/entries/:id/assignments/:assignmentId/edit"
+            element={<JobWorkAssignmentFormPage />}
+          />
+          <Route path="/job-work/machines" element={<MachinesPage />} />
+          <Route path="/job-work/machines/new" element={<MachineFormPage />} />
+          <Route path="/job-work/machines/:id" element={<MachineDetailPage />} />
+          <Route path="/job-work/machines/:id/edit" element={<MachineFormPage />} />
+          <Route path="/job-work/karigars" element={<KarigarsPage />} />
+          <Route path="/job-work/karigars/new" element={<KarigarFormPage />} />
+          <Route path="/job-work/karigars/:id" element={<KarigarDetailPage />} />
+          <Route path="/job-work/karigars/:id/edit" element={<KarigarFormPage />} />
           <Route path="/sales/invoices" element={<SalesInvoicesPage />} />
           <Route path="/sales/invoices/new" element={<SalesInvoiceNewPage />} />
           <Route path="/sales/invoices/:id" element={<SalesInvoiceDetailPage />} />

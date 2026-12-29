@@ -8,6 +8,8 @@ import {
   CalendarDays,
   ClipboardList,
   Clock,
+  Cog,
+  Factory,
   FileMinus,
   FilePlus2,
   FileText,
@@ -59,6 +61,15 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: "Parties", to: "/parties", icon: Users },
       { label: "Items", to: "/items", icon: Package },
+    ],
+  },
+  {
+    label: "Job Work",
+    icon: Factory,
+    items: [
+      { label: "Job Work Entries", to: "/job-work/entries", icon: ClipboardList },
+      { label: "Machines", to: "/job-work/machines", icon: Cog },
+      { label: "Karigars", to: "/job-work/karigars", icon: Users },
     ],
   },
   {
