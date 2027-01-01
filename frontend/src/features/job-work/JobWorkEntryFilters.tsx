@@ -19,7 +19,7 @@ import { AssignmentFilters } from "./AssignmentFilters";
 
 type EntryFilters = Pick<
   JobWorkEntryListParams,
-  "search" | "party" | "status" | "machine" | "karigar"
+  "search" | "party" | "status" | "machine" | "karigar" | "delivery_status"
 >;
 
 interface JobWorkEntryFiltersProps {
@@ -37,7 +37,7 @@ export function JobWorkEntryFilters({ filters, onChange, onClear }: JobWorkEntry
   });
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))]">
         <div className="min-w-0 space-y-2 sm:col-span-2 lg:col-span-1">
           <Label htmlFor="entry_search">Search</Label>
           <Input
@@ -75,6 +75,22 @@ export function JobWorkEntryFilters({ filters, onChange, onClear }: JobWorkEntry
                   {label}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="entry_delivery_status">Delivery Status</Label>
+          <Select
+            value={filters.delivery_status ?? "all"}
+            onValueChange={(value) => onChange("delivery_status", value === "all" ? null : value)}
+          >
+            <SelectTrigger id="entry_delivery_status" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All delivery statuses</SelectItem>
+              <SelectItem value="PENDING">Pending</SelectItem>
+              <SelectItem value="READY_TO_DELIVER">Ready to Deliver</SelectItem>
+              <SelectItem value="PARTIALLY_DELIVERED">Partially Delivered</SelectItem>
+              <SelectItem value="DELIVERED">Delivered</SelectItem>
             </SelectContent>
           </Select>
         </div>

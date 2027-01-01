@@ -31,6 +31,7 @@ import {
   cancelAssignment,
   listAssignmentHistory,
   listAssignments,
+  markAssignmentReady,
 } from "@/services/jobWorkAssignmentService";
 import type { JobWorkAssignment } from "@/types/jobWorkAssignment";
 import type { JobWorkEntry } from "@/types/jobWorkEntry";
@@ -147,6 +148,14 @@ export function JobWorkAssignmentsPanel({ entry }: { entry: JobWorkEntry }) {
           details.message,
       );
     },
+  });
+  const readyMutation = useMutation({
+    mutationFn: markAssignmentReady,
+    onSuccess: (saved) => {
+      invalidateAssignmentQueries(client, saved);
+      toast.success("Assignment marked ready to deliver.");
+    },
+    onError: (failure) => toast.error(toApiError(failure).message),
   });
   const path = `${entriesRoute}/${entry.id}`;
   const productionQuantities = [
@@ -268,6 +277,17 @@ export function JobWorkAssignmentsPanel({ entry }: { entry: JobWorkEntry }) {
                             <Check /> Mark as Completed
                           </Button>
                         )}
+                        {canManageProduction && item.status === "COMPLETED" && !item.ready_at && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={readyMutation.isPending}
+                            onClick={() => readyMutation.mutate(item.id)}
+                          >
+                            <Check /> Mark as Ready to Deliver
+                          </Button>
+                        )}
+                        {item.ready_at && <Badge variant="success">Ready to Deliver</Badge>}
                         {canEditAssignment(entry, item) && (
                           <>
                             <Button asChild size="sm" variant="outline">

@@ -170,6 +170,10 @@ class JobWorkAssignment(TimeStampedModel):
     completed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
     )
+    ready_at = models.DateTimeField(null=True, blank=True)
+    ready_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
@@ -230,6 +234,8 @@ class JobWorkHistory(models.Model):
         ASSIGNMENT_CANCELLED = "ASSIGNMENT_CANCELLED", "Assignment cancelled"
         PRODUCTION_STARTED = "PRODUCTION_STARTED", "Production started"
         PRODUCTION_COMPLETED = "PRODUCTION_COMPLETED", "Production completed"
+        READY_TO_DELIVER = "READY_TO_DELIVER", "Ready to deliver"
+        DELIVERY_RECORDED = "DELIVERY_RECORDED", "Delivery recorded"
         STATUS_CHANGED = "STATUS_CHANGED", "Status changed"
 
     company = models.ForeignKey("companies.Company", on_delete=models.PROTECT)
@@ -259,3 +265,44 @@ class JobWorkHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_action_type_display()} for entry {self.job_work_entry_id}"
+
+
+class JobWorkDelivery(TimeStampedModel):
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT)
+    job_work_entry = models.ForeignKey(
+        JobWorkEntry, on_delete=models.PROTECT, related_name="deliveries"
+    )
+    challan_number = models.CharField(max_length=100)
+    delivery_date = models.DateField()
+    quantity = models.DecimalField(
+        max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))]
+    )
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="job_work_deliveries_created",
+    )
+
+    class Meta:
+        db_table = "job_work_deliveries"
+        ordering = ["delivery_date", "created_at", "id"]
+        indexes = [
+            models.Index(
+                fields=["job_work_entry", "delivery_date", "id"], name="jw_delivery_entry_date_idx"
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="ck_jw_delivery_qty_positive"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(challan_number__regex=r"^\s|\s$|^$"),
+                name="ck_jw_delivery_challan_trimmed",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.challan_number = self.challan_number.strip()
+        return super().save(*args, **kwargs)

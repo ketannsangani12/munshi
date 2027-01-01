@@ -4,7 +4,7 @@ from django.db.models import Exists, F, OuterRef, Prefetch, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from .assignment_services import ZERO, effective_assignments
-from .models import JobWorkAssignment
+from .models import JobWorkAssignment, JobWorkDelivery
 
 PROGRESS_CHOICES = ("UNASSIGNED", "PARTIALLY_ASSIGNED", "FULLY_ASSIGNED")
 
@@ -30,7 +30,12 @@ def with_assignment_summary(queryset, company_id):
         job_work_entry_id=OuterRef("pk"), company_id=OuterRef("company_id")
     )
     return queryset.annotate(has_assignments=Exists(history_exists)).prefetch_related(
-        Prefetch("assignments", queryset=active, to_attr="effective_assignments")
+        Prefetch("assignments", queryset=active, to_attr="effective_assignments"),
+        Prefetch(
+            "deliveries",
+            queryset=JobWorkDelivery.objects.filter(company_id=company_id),
+            to_attr="job_work_deliveries",
+        ),
     )
 
 
@@ -79,6 +84,43 @@ def filter_by_production(queryset, progress):
     return queryset.filter(production_completed__gt=ZERO, production_completed__lt=F("quantity"))
 
 
+def filter_by_delivery(queryset, delivery_status):
+    if not delivery_status:
+        return queryset
+    ready = (
+        JobWorkAssignment.objects.filter(
+            job_work_entry_id=OuterRef("pk"),
+            company_id=OuterRef("company_id"),
+            status=JobWorkAssignment.Status.COMPLETED,
+            ready_at__isnull=False,
+        )
+        .order_by()
+        .values("job_work_entry_id")
+        .annotate(total=Sum("assigned_quantity"))
+        .values("total")
+    )
+    delivered = (
+        JobWorkDelivery.objects.filter(
+            job_work_entry_id=OuterRef("pk"), company_id=OuterRef("company_id")
+        )
+        .order_by()
+        .values("job_work_entry_id")
+        .annotate(total=Sum("quantity"))
+        .values("total")
+    )
+    queryset = queryset.alias(
+        delivery_ready=Coalesce(Subquery(ready), Value(ZERO)),
+        delivery_total=Coalesce(Subquery(delivered), Value(ZERO)),
+    )
+    if delivery_status == "READY_TO_DELIVER":
+        return queryset.filter(delivery_ready__gt=F("delivery_total"))
+    if delivery_status == "PARTIALLY_DELIVERED":
+        return queryset.filter(delivery_total__gt=ZERO, delivery_total__lt=F("quantity"))
+    if delivery_status == "DELIVERED":
+        return queryset.filter(delivery_total=F("quantity"))
+    return queryset.filter(delivery_total=ZERO, delivery_ready=ZERO)
+
+
 def assignment_summary(entry):
     active = getattr(entry, "effective_assignments", None)
     if active is None:
@@ -93,6 +135,29 @@ def assignment_summary(entry):
         quantities[item.status] += item.assigned_quantity
     status = JobWorkAssignment.Status
     completed = quantities[status.COMPLETED]
+    ready = sum(
+        (
+            item.assigned_quantity
+            for item in active
+            if item.status == status.COMPLETED and item.ready_at
+        ),
+        ZERO,
+    )
+    deliveries = getattr(entry, "job_work_deliveries", None)
+    if deliveries is None:
+        deliveries = list(entry.deliveries.filter(company_id=entry.company_id))
+    delivered = sum((item.quantity for item in deliveries), ZERO)
+    available_ready = ready - delivered
+    remaining_to_deliver = received - delivered
+    delivery_status = (
+        "DELIVERED"
+        if delivered == received
+        else "PARTIALLY_DELIVERED"
+        if delivered > ZERO
+        else "READY_TO_DELIVER"
+        if available_ready > ZERO
+        else "PENDING"
+    )
     assigned = quantities[status.ASSIGNED] + quantities[status.IN_PROGRESS] + completed
     completion = ((completed * 100) / received).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     remaining = received - assigned
@@ -125,6 +190,11 @@ def assignment_summary(entry):
         "pending_production_quantity": format(quantities[status.ASSIGNED], ".3f"),
         "in_production_quantity": format(quantities[status.IN_PROGRESS], ".3f"),
         "completed_quantity": format(completed, ".3f"),
+        "ready_quantity": format(ready, ".3f"),
+        "available_ready_quantity": format(available_ready, ".3f"),
+        "delivered_quantity": format(delivered, ".3f"),
+        "remaining_to_deliver_quantity": format(remaining_to_deliver, ".3f"),
+        "delivery_status": delivery_status,
         "remaining_production_quantity": format(received - completed, ".3f"),
         "production_completion_percentage": format(completion, ".2f"),
         "assignment_percentage": format(percentage, ".2f"),

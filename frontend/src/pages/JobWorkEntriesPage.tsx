@@ -1,5 +1,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, ClipboardList, Eye, MoreHorizontal, Pencil, Plus, Users } from "lucide-react";
+import {
+  Check,
+  ClipboardList,
+  Eye,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Truck,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -26,6 +35,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/useAuth";
 import { JobWorkCompletionDialog } from "@/features/job-work/JobWorkCompletionDialog";
+import { JobWorkDeliveryDialog } from "@/features/job-work/JobWorkDeliveryDialog";
 import { JobWorkAssignmentDialog } from "@/features/job-work/JobWorkAssignmentDialog";
 import { JobWorkEntryFilters } from "@/features/job-work/JobWorkEntryFilters";
 import { JobWorkEntryStatusBadge } from "@/features/job-work/JobWorkEntryStatus";
@@ -58,8 +68,10 @@ export default function JobWorkEntriesPage() {
   const { user } = useAuth();
   const [assigning, setAssigning] = useState<JobWorkEntry | null>(null);
   const [completing, setCompleting] = useState<JobWorkEntry | null>(null);
+  const [delivering, setDelivering] = useState<JobWorkEntry | null>(null);
   const canManageProduction = canManageJobWorkProduction(user?.role);
   const status = searchParams.get("status");
+  const deliveryStatus = searchParams.get("delivery_status");
   const challan = searchParams.get("challan_number")?.trim();
   const filters = {
     search: searchParams.get("search") ?? "",
@@ -70,6 +82,11 @@ export default function JobWorkEntriesPage() {
         : undefined,
     machine: numericParam(searchParams, "machine"),
     karigar: numericParam(searchParams, "karigar"),
+    delivery_status:
+      deliveryStatus &&
+      ["PENDING", "READY_TO_DELIVER", "PARTIALLY_DELIVERED", "DELIVERED"].includes(deliveryStatus)
+        ? (deliveryStatus as JobWorkEntry["delivery_status"])
+        : undefined,
   };
   const page = numericParam(searchParams, "page") ?? 1;
   const queryText = useDebouncedValue(filters.search.trim(), 300);
@@ -148,6 +165,7 @@ export default function JobWorkEntriesPage() {
                   <TableHead>Challan Number</TableHead>
                   <TableHead>Design Number</TableHead>
                   <TableHead className="text-right">Received Quantity</TableHead>
+                  <TableHead>Delivery</TableHead>
                   <TableHead>Machine</TableHead>
                   <TableHead>Karigar</TableHead>
                   <TableHead>Status</TableHead>
@@ -192,6 +210,25 @@ export default function JobWorkEntriesPage() {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatReportValue("quantity", entry.received_quantity)} {entry.unit_name}
+                      </TableCell>
+                      <TableCell className="min-w-40">
+                        <Badge
+                          variant={
+                            entry.delivery_status === "DELIVERED"
+                              ? "success"
+                              : entry.delivery_status === "PARTIALLY_DELIVERED"
+                                ? "warning"
+                                : entry.delivery_status === "READY_TO_DELIVER"
+                                  ? "secondary"
+                                  : "outline"
+                          }
+                        >
+                          {entry.delivery_status.replace(/_/g, " ")}
+                        </Badge>
+                        <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+                          {formatReportValue("quantity", entry.available_ready_quantity)} ready ·{" "}
+                          {formatReportValue("quantity", entry.delivered_quantity)} delivered
+                        </p>
                       </TableCell>
                       <TableCell className="max-w-36 truncate" title={machines}>
                         {machines}
@@ -246,6 +283,13 @@ export default function JobWorkEntriesPage() {
                                   Assign Machine &amp; Karigar
                                 </DropdownMenuItem>
                               )}
+                              {canManageProduction &&
+                                Number(entry.available_ready_quantity) > 0 && (
+                                  <DropdownMenuItem onSelect={() => setDelivering(entry)}>
+                                    <Truck />
+                                    Record Delivery
+                                  </DropdownMenuItem>
+                                )}
                               {entry.has_assignments && (
                                 <DropdownMenuItem asChild>
                                   <Link to={`${detail}#assignments`}>
@@ -284,6 +328,13 @@ export default function JobWorkEntriesPage() {
       {completing && (
         <JobWorkCompletionDialog entry={completing} onClose={() => setCompleting(null)} />
       )}
+      <JobWorkDeliveryDialog
+        entry={delivering}
+        open={Boolean(delivering)}
+        onOpenChange={(open) => {
+          if (!open) setDelivering(null);
+        }}
+      />
     </div>
   );
 }

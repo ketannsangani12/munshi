@@ -50,6 +50,11 @@ export interface JobWorkEntry extends JobWorkEntryPayload {
   pending_production_quantity: string;
   in_production_quantity: string;
   completed_quantity: string;
+  ready_quantity: string;
+  available_ready_quantity: string;
+  delivered_quantity: string;
+  remaining_to_deliver_quantity: string;
+  delivery_status: "PENDING" | "READY_TO_DELIVER" | "PARTIALLY_DELIVERED" | "DELIVERED";
   remaining_production_quantity: string;
   production_completion_percentage: string;
   assignment_percentage: string;
@@ -74,6 +79,7 @@ export interface JobWorkEntryListParams {
   karigar?: number;
   assignment_progress?: AssignmentProgress;
   production_progress?: ProductionProgress;
+  delivery_status?: "PENDING" | "READY_TO_DELIVER" | "PARTIALLY_DELIVERED" | "DELIVERED";
   page?: number;
   page_size?: number;
 }

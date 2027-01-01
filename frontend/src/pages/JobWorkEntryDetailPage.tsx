@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { JobWorkEntryStatusBadge } from "@/features/job-work/JobWorkEntryStatus";
 import { JobWorkAssignmentsPanel } from "@/features/job-work/JobWorkAssignmentsPanel";
+import { JobWorkDeliveryPanel } from "@/features/job-work/JobWorkDeliveryPanel";
 import { canEditEntryNotes } from "@/features/job-work/assignment-rules";
 import { entriesRoute, isEntryId, useJobWorkEntry } from "@/features/job-work/useJobWorkEntry";
 import { formatDate } from "@/lib/utils";
@@ -86,6 +87,7 @@ export default function JobWorkEntryDetailPage() {
         </CardContent>
       </Card>
       <JobWorkAssignmentsPanel key={data.id} entry={data} />
+      <JobWorkDeliveryPanel entry={data} />
     </div>
   );
 }

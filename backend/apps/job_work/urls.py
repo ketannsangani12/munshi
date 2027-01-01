@@ -7,6 +7,8 @@ from .assignment_views import (
     AssignmentDetailView,
     AssignmentListCreateView,
     AssignmentProductionView,
+    AssignmentReadyView,
+    JobWorkDeliveryListCreateView,
     JobWorkHistoryView,
 )
 from .entry_views import (
@@ -14,6 +16,7 @@ from .entry_views import (
     JobWorkEntryListCreateView,
     MachineJobWorkEntryCreateView,
 )
+from .dashboard_views import JobWorkDashboardView
 from .views import (
     KarigarDetailView,
     KarigarListCreateView,
@@ -26,6 +29,7 @@ from .views import (
 app_name = "job_work"
 
 urlpatterns = [
+    path("dashboard/", JobWorkDashboardView.as_view(), name="dashboard"),
     path("entries/", JobWorkEntryListCreateView.as_view(), name="entry-list"),
     path("entries/<int:pk>/", JobWorkEntryDetailView.as_view(), name="entry-detail"),
     path(
@@ -34,8 +38,18 @@ urlpatterns = [
         name="assignment-list",
     ),
     path("entries/<int:entry_id>/history/", JobWorkHistoryView.as_view(), name="entry-history"),
+    path(
+        "entries/<int:entry_id>/deliveries/",
+        JobWorkDeliveryListCreateView.as_view(),
+        name="entry-deliveries",
+    ),
     path("assignments/<int:pk>/", AssignmentDetailView.as_view(), name="assignment-detail"),
     path("assignments/<int:pk>/cancel/", AssignmentCancelView.as_view(), name="assignment-cancel"),
+    path(
+        "assignments/<int:pk>/ready-to-deliver/",
+        AssignmentReadyView.as_view(),
+        name="assignment-ready",
+    ),
     path(
         "assignments/<int:pk>/start-production/",
         AssignmentProductionView.as_view(operation=assignment_services.start_production),

@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import JobWorkAssignment, JobWorkHistory
+from .models import JobWorkAssignment, JobWorkDelivery, JobWorkHistory
 
 
 class JobWorkAssignmentSerializer(serializers.ModelSerializer):
@@ -48,6 +48,8 @@ class JobWorkAssignmentSerializer(serializers.ModelSerializer):
             "started_by",
             "completed_at",
             "completed_by",
+            "ready_at",
+            "ready_by",
             "production_duration_seconds",
             "cancelled_at",
             "cancelled_by",
@@ -78,6 +80,8 @@ class JobWorkAssignmentWriteSerializer(serializers.Serializer):
             "started_by_id",
             "completed_at",
             "completed_by",
+            "ready_at",
+            "ready_by",
             "completed_by_id",
             "production_duration_seconds",
         }
@@ -115,3 +119,40 @@ class JobWorkHistorySerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class JobWorkDeliverySerializer(serializers.ModelSerializer):
+    party_name = serializers.CharField(source="job_work_entry.party.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.name", read_only=True, default="")
+
+    class Meta:
+        model = JobWorkDelivery
+        fields = [
+            "id",
+            "job_work_entry",
+            "party_name",
+            "challan_number",
+            "delivery_date",
+            "quantity",
+            "notes",
+            "created_by",
+            "created_by_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "job_work_entry",
+            "party_name",
+            "created_by",
+            "created_by_name",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class JobWorkDeliveryWriteSerializer(serializers.Serializer):
+    challan_number = serializers.CharField(max_length=100, trim_whitespace=True)
+    delivery_date = serializers.DateField()
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=5000)

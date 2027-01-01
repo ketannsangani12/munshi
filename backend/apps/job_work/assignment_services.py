@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from .models import (
     RUNNING_MACHINE_CONSTRAINT,
     JobWorkAssignment,
+    JobWorkDelivery,
     JobWorkEntry,
     JobWorkHistory,
     Karigar,
@@ -479,3 +480,119 @@ def complete_production(entry_id, assignment_id, user, *, completion_date):
     )
     sync_entry_assignment_status(entry, user, total, assignment=assignment)
     return assignment
+
+
+@transaction.atomic
+def mark_assignment_ready(entry_id, assignment_id, user):
+    entry = get_object_or_404(
+        JobWorkEntry.objects.select_for_update(of=("self",)),
+        pk=entry_id,
+        company_id=user.company_id,
+    )
+    assignment = _locked_assignment(entry, assignment_id)
+    if assignment.status != JobWorkAssignment.Status.COMPLETED or not assignment.completed_at:
+        raise ValidationError(
+            {"non_field_errors": ["Only completed production can be marked ready."]}
+        )
+    if assignment.ready_at:
+        raise ValidationError(
+            {"non_field_errors": ["This assignment is already ready to deliver."]}
+        )
+    assignment.ready_at = timezone.now()
+    assignment.ready_by = user
+    assignment.save(update_fields=["ready_at", "ready_by", "updated_at"])
+    quantity = assignment.assigned_quantity
+    _event(
+        entry,
+        user,
+        JobWorkHistory.Action.READY_TO_DELIVER,
+        f"{quantity.normalize():f} {entry.unit.name} marked ready to deliver.",
+        assignment=assignment,
+        new={"ready_quantity": str(quantity)},
+    )
+    return assignment
+
+
+@transaction.atomic
+def record_delivery(entry_id, user, *, challan_number, delivery_date, quantity, notes=""):
+    entry = get_object_or_404(
+        JobWorkEntry.objects.select_for_update(of=("self",)).select_related("unit"),
+        pk=entry_id,
+        company_id=user.company_id,
+    )
+    if delivery_date < entry.received_date or delivery_date > timezone.localdate():
+        raise ValidationError(
+            {"delivery_date": ["Delivery date must be on or after receipt and not in the future."]}
+        )
+    challan_number = challan_number.strip()
+    if not challan_number:
+        raise ValidationError({"challan_number": ["Physical delivery challan number is required."]})
+    if quantity <= ZERO:
+        raise ValidationError({"quantity": ["Delivery quantity must be greater than zero."]})
+    ready = entry.assignments.filter(
+        company_id=entry.company_id,
+        status=JobWorkAssignment.Status.COMPLETED,
+        ready_at__isnull=False,
+    ).aggregate(total=Sum("assigned_quantity", default=ZERO))["total"]
+    delivered = entry.deliveries.aggregate(total=Sum("quantity", default=ZERO))["total"]
+    available = ready - delivered
+    if quantity > available:
+        raise ValidationError(
+            {
+                "quantity": [
+                    f"Delivery quantity cannot exceed the available ready quantity of {available} {entry.unit.name}."
+                ]
+            }
+        )
+    if delivered + quantity > entry.quantity:
+        raise ValidationError(
+            {"quantity": ["Cumulative delivered quantity cannot exceed received quantity."]}
+        )
+    if entry.deliveries.filter(challan_number=challan_number).exists():
+        raise ValidationError(
+            {
+                "challan_number": [
+                    "This physical challan is already recorded for this Job Work entry."
+                ]
+            }
+        )
+    delivery = JobWorkDelivery.objects.create(
+        company_id=entry.company_id,
+        job_work_entry=entry,
+        challan_number=challan_number,
+        delivery_date=delivery_date,
+        quantity=quantity,
+        notes=notes.strip(),
+        created_by=user,
+    )
+    new_delivered = delivered + quantity
+    _event(
+        entry,
+        user,
+        JobWorkHistory.Action.DELIVERY_RECORDED,
+        f"Delivered {quantity.normalize():f} {entry.unit.name} on physical challan {challan_number}.",
+        new={
+            "delivery_id": delivery.pk,
+            "challan_number": challan_number,
+            "quantity": str(quantity),
+            "delivered_quantity": str(new_delivered),
+        },
+    )
+    previous_status = (
+        "PARTIALLY_DELIVERED"
+        if delivered > ZERO
+        else "READY_TO_DELIVER"
+        if available > ZERO
+        else "PENDING"
+    )
+    next_status = "DELIVERED" if new_delivered == entry.quantity else "PARTIALLY_DELIVERED"
+    if previous_status != next_status:
+        _event(
+            entry,
+            user,
+            JobWorkHistory.Action.STATUS_CHANGED,
+            f"Delivery status changed to {next_status.replace('_', ' ').title()}.",
+            old={"delivery_status": previous_status},
+            new={"delivery_status": next_status},
+        )
+    return delivery

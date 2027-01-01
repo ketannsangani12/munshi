@@ -67,6 +67,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Job Work",
     icon: Factory,
     items: [
+      { label: "Dashboard", to: "/job-work/dashboard", icon: LayoutDashboard },
       { label: "Job Work Entries", to: "/job-work/entries", icon: ClipboardList },
       { label: "Machines", to: "/job-work/machines", icon: Cog },
       { label: "Karigars", to: "/job-work/karigars", icon: Users },

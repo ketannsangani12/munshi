@@ -103,6 +103,10 @@ class JobWorkEntryFiltersSerializer(serializers.Serializer):
     production_progress = serializers.ChoiceField(
         choices=PRODUCTION_PROGRESS_CHOICES, required=False
     )
+    delivery_status = serializers.ChoiceField(
+        choices=("PENDING", "READY_TO_DELIVER", "PARTIALLY_DELIVERED", "DELIVERED"),
+        required=False,
+    )
 
     def validate(self, attrs):
         start = attrs.get("received_date_from")

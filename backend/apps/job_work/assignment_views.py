@@ -11,6 +11,8 @@ from .assignment_serializers import (
     CompleteProductionSerializer,
     JobWorkAssignmentSerializer,
     JobWorkAssignmentWriteSerializer,
+    JobWorkDeliverySerializer,
+    JobWorkDeliveryWriteSerializer,
     JobWorkHistorySerializer,
 )
 from .models import JobWorkAssignment, JobWorkEntry
@@ -103,6 +105,40 @@ class AssignmentCancelView(AssignmentQuerysetMixin, generics.GenericAPIView):
             serializer.validated_data["cancellation_reason"],
         )
         return Response(self.get_serializer(updated).data)
+
+
+class AssignmentReadyView(AssignmentQuerysetMixin, generics.GenericAPIView):
+    permission_classes = [*AssignmentQuerysetMixin.permission_classes, CanManageProduction]
+
+    def post(self, request, *args, **kwargs):
+        assignment = self.get_object()
+        updated = assignment_services.mark_assignment_ready(
+            assignment.job_work_entry_id, assignment.pk, request.user
+        )
+        return Response(self.get_serializer(updated).data)
+
+
+class JobWorkDeliveryListCreateView(
+    EntryParentMixin, CompanyMasterQuerysetMixin, generics.ListCreateAPIView
+):
+    serializer_class = JobWorkDeliverySerializer
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .filter(job_work_entry=self.get_entry())
+            .select_related("job_work_entry__party", "created_by")
+        )
+
+    def create(self, request, *args, **kwargs):
+        entry = self.get_entry()
+        serializer = JobWorkDeliveryWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        delivery = assignment_services.record_delivery(
+            entry.pk, request.user, **serializer.validated_data
+        )
+        return Response(self.get_serializer(delivery).data, status=201)
 
 
 class JobWorkHistoryView(EntryParentMixin, CompanyMasterQuerysetMixin, generics.ListAPIView):

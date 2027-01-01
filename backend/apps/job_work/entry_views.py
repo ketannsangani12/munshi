@@ -4,7 +4,12 @@ from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from rest_framework import filters, generics
 
-from .assignment_summary import filter_by_assignment, filter_by_production, with_assignment_summary
+from .assignment_summary import (
+    filter_by_assignment,
+    filter_by_delivery,
+    filter_by_production,
+    with_assignment_summary,
+)
 from .assignment_views import CanManageProduction
 from .entry_serializers import (
     JobWorkEntryFiltersSerializer,
@@ -65,6 +70,7 @@ class JobWorkEntryListCreateView(JobWorkEntryQuerysetMixin, generics.ListCreateA
                 )
         queryset = filter_by_assignment(queryset, params.validated_data)
         queryset = filter_by_production(queryset, params.validated_data.get("production_progress"))
+        queryset = filter_by_delivery(queryset, params.validated_data.get("delivery_status"))
         return super().filter_queryset(queryset)
 
     def perform_create(self, serializer):

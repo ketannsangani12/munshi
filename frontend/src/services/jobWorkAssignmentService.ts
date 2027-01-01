@@ -77,3 +77,8 @@ export async function completeProduction(id: number, completionDate: string) {
   );
   return data;
 }
+
+export async function markAssignmentReady(id: number) {
+  const { data } = await apiClient.post<JobWorkAssignment>(`${assignments}/${id}/ready-to-deliver/`);
+  return data;
+}

@@ -28,6 +28,7 @@ import ItemEditPage from "@/pages/ItemEditPage";
 import ItemNewPage from "@/pages/ItemNewPage";
 import ItemsPage from "@/pages/ItemsPage";
 import JobWorkEntriesPage from "@/pages/JobWorkEntriesPage";
+import JobWorkDashboardPage from "@/pages/JobWorkDashboardPage";
 import JobWorkAssignmentFormPage from "@/pages/JobWorkAssignmentFormPage";
 import JobWorkEntryDetailPage from "@/pages/JobWorkEntryDetailPage";
 import JobWorkEntryFormPage from "@/pages/JobWorkEntryFormPage";
@@ -109,6 +110,7 @@ export function AppRoutes() {
           <Route path="/items/:id" element={<ItemDetailPage />} />
           <Route path="/items/:id/edit" element={<ItemEditPage />} />
           <Route path="/job-work/entries" element={<JobWorkEntriesPage />} />
+          <Route path="/job-work/dashboard" element={<JobWorkDashboardPage />} />
           <Route path="/job-work/entries/new" element={<JobWorkEntryFormPage />} />
           <Route path="/job-work/entries/:id" element={<JobWorkEntryDetailPage />} />
           <Route path="/job-work/entries/:id/edit" element={<JobWorkEntryFormPage />} />

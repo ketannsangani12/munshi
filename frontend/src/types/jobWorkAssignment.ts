@@ -19,6 +19,8 @@ export interface JobWorkAssignment extends JobWorkAssignmentPayload {
   started_by: number | null;
   completed_at: string | null;
   completed_by: number | null;
+  ready_at: string | null;
+  ready_by: number | null;
   production_duration_seconds: number | null;
   assigned_by_name: string;
   assigned_at: string;
@@ -37,7 +39,9 @@ export interface JobWorkHistory {
     | "ASSIGNMENT_CANCELLED"
     | "STATUS_CHANGED"
     | "PRODUCTION_STARTED"
-    | "PRODUCTION_COMPLETED";
+    | "PRODUCTION_COMPLETED"
+    | "READY_TO_DELIVER"
+    | "DELIVERY_RECORDED";
   description: string;
   performed_by_name: string;
   created_at: string;
